@@ -18,6 +18,7 @@ import {
   type VoiceRecommendation, type VoiceRecommendRecord,
 } from '../protocol.ts'
 import type { ModelOption } from './settings-scope.ts'
+import type { CatalogVoice } from '../protocol.ts'
 import { AudioPlayer } from './audio-player.tsx'
 import { LibrarySaveDialog, type SaveDialogContext } from './library-save-dialog.tsx'
 import { CheckIcon, DownloadIcon, StarIcon } from './icons.tsx'
@@ -263,6 +264,9 @@ export function StudioView(props: {
   const [model, setModel] = useState('')
   const [voice, setVoice] = useState('')
   const [instructions, setInstructions] = useState('')
+  const [voiceCatalog, setVoiceCatalog] = useState<CatalogVoice[]>([])
+  const [catalogLoading, setCatalogLoading] = useState(false)
+  const [catalogError, setCatalogError] = useState<string | null>(null)
   const [speed, setSpeed] = useState('')
   const [duration, setDuration] = useState('')
   const [lyrics, setLyrics] = useState('')
@@ -421,6 +425,34 @@ export function StudioView(props: {
   }, [modelOptions.models, mode])
 
   // The channel preset of the current model (single-model mode); in comparison mode it is the set of channels of the selected models.
+  /** Channel backing the currently selected model (the voice catalog is per channel). */
+  const currentChannelId = useMemo(() => {
+    const picked = modelOptions.models.find(entry => entry.alias === model)
+      ?? modelOptions.models.find(entry => entry.alias === (visibleModels[0] ?? ''))
+    return picked?.channelId ?? ''
+  }, [modelOptions.models, model, visibleModels])
+
+  /** Load the provider's public voice catalog so Voice becomes a picker. */
+  const loadVoiceCatalog = async (): Promise<void> => {
+    if (currentChannelId === '' || catalogLoading) return
+    setCatalogLoading(true)
+    setCatalogError(null)
+    try {
+      const tag = typeof document === 'undefined' ? '' : document.documentElement.lang.split('-')[0]!.toLowerCase()
+      const result = await api.voiceCatalog({
+        channel: currentChannelId,
+        ...(tag === 'ru' || tag === 'en' ? { language: tag } : {}),
+        limit: 150,
+      })
+      if (result.ok) setVoiceCatalog(result.voices ?? [])
+      else setCatalogError(result.message ?? 'voice catalog unavailable')
+    } catch (error) {
+      setCatalogError(error instanceof Error ? error.message : String(error))
+    } finally {
+      setCatalogLoading(false)
+    }
+  }
+
   const currentPreset = useMemo(() => {
     if (mode === 'voice_design') return channels.find(candidate => candidate.id === designChannelId)?.preset ?? ''
     if (mode === 'voice_recommend') return channels.find(candidate => candidate.id === recommendChannelId)?.preset ?? ''
@@ -843,13 +875,43 @@ export function StudioView(props: {
   const renderField = (spec: FieldSpec): React.JSX.Element => {
     const common = { className: css.input, disabled: false }
     switch (spec.key) {
-      case 'voice':
+      case 'voice': {
+        const catalogAvailable = currentPreset === 'custom' || currentPreset === 'openai' || currentPreset === ''
         return (
-          <label className={css.label} key={spec.key} title={spec.hint}>
+          <div className={css.label} key={spec.key} title={spec.hint}>
             <span>{spec.label}</span>
-            <input className={css.input} value={voice} onChange={event => setVoice(event.target.value)} placeholder={currentPreset === 'minimax' ? 'male-qn-qingse / female-shaonv' : 'alloy / custom voice'} />
-          </label>
+            <div style={{ display: 'flex', gap: '6px', alignItems: 'center' }}>
+              <input
+                className={css.input}
+                list="audiogen-voice-catalog"
+                value={voice}
+                onChange={event => setVoice(event.target.value)}
+                placeholder={currentPreset === 'minimax' ? 'male-qn-qingse / female-shaonv' : 'provider default / voice id'}
+                style={{ flex: 1 }}
+              />
+              {catalogAvailable ? (
+                <button
+                  type="button"
+                  className={css.ghostButton}
+                  onClick={() => { void loadVoiceCatalog() }}
+                  disabled={catalogLoading}
+                  title="Load the provider's public voice list (Fish Audio) and pick from it"
+                >
+                  {catalogLoading ? '…' : voiceCatalog.length > 0 ? `Voices (${voiceCatalog.length})` : 'Load voices'}
+                </button>
+              ) : null}
+            </div>
+            <datalist id="audiogen-voice-catalog">
+              {voiceCatalog.map(entry => (
+                <option key={entry.id} value={entry.id}>
+                  {entry.title}{entry.gender === '' ? '' : ` · ${entry.gender}`}
+                </option>
+              ))}
+            </datalist>
+            {catalogError === null ? null : <span className={css.hint}>{catalogError}</span>}
+          </div>
         )
+      }
       case 'instructions':
         return (
           <label className={css.label} key={spec.key} title={spec.hint}>

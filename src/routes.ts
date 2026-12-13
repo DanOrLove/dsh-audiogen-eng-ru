@@ -12,6 +12,7 @@ import type { WebRoute } from '@deepseek-ai/dsh-host-webserver'
 import { SettingsConflictError, type SettingsDescriptor } from '@deepseek-ai/dsh-settings'
 import { generateAudio, AudioGenError, type AudioChannel } from './audio-engine.ts'
 import { listVendorVoices, listVendorVoicesWithFallback, deleteVendorVoice, type ListVoicesOptions, type VendorVoiceEntry } from './voice-manager.ts'
+import { fetchFishVoices, voiceCatalogSource } from './voice-catalog.ts'
 import { recommendVoices, type VoiceRecommendation } from './voice-recommend.ts'
 import { appendVoiceRecommendRecord, listVoiceRecommendRecords, removeVoiceRecommendRecord } from './voice-recommend.ts'
 import type { GenerationBudget } from './audio-scheduler.ts'
@@ -472,6 +473,33 @@ export function makeRoutes(deps: AudiogenRoutesDeps): WebRoute[] {  const guard 
         } catch (error) {
           writeJson(res, 200, { ok: false, code: 'voice-list-failed', message: messageOf(error) })
         }
+      },
+    },
+    // ------------------------------------------- provider voice catalog
+    {
+      kind: 'exact',
+      path: VOICES_API.catalog,
+      handler: async (req, res) => {
+        if (!guard(req, res, 'POST')) return
+        const body = await readJsonBody(req) as Record<string, unknown> | undefined
+        const channel = channelOf(deps.resolveChannels(), body?.channel)
+        if (channel === undefined) {
+          writeJson(res, 200, { ok: false, code: 'channel-not-configured', message: 'No usable audio channel (an API URL and key are required); add one in Settings.' })
+          return
+        }
+        const source = voiceCatalogSource(channel.apiUrl)
+        if (source === undefined) {
+          writeJson(res, 200, { ok: false, code: 'catalog-unsupported', message: 'This channel has no public voice catalog; enter a voice id manually.' })
+          return
+        }
+        const language = typeof body?.language === 'string' ? body.language.trim().toLowerCase() : ''
+        const limit = typeof body?.limit === 'number' && Number.isFinite(body.limit) ? Math.floor(body.limit) : 120
+        const voices = await fetchFishVoices({ ...(language === '' ? {} : { language }), limit })
+        if (voices.length === 0) {
+          writeJson(res, 200, { ok: false, code: 'catalog-empty', message: 'The provider voice catalog could not be read; enter a voice id manually.' })
+          return
+        }
+        writeJson(res, 200, { ok: true, source, channel: channel.name, voices })
       },
     },
     // ------------------------------------------------- vendor voice delete

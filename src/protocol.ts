@@ -39,8 +39,19 @@ export const MODEL_API = {
 } as const
 
 /** Vendor voice management (browse/filter + delete) endpoints. */
+/** One entry of a provider's public voice catalog. */
+export interface CatalogVoice {
+  id: string
+  title: string
+  languages: string[]
+  /** 'male' | 'female' when the provider tags it, otherwise an empty string. */
+  gender: string
+}
+
 export const VOICES_API = {
   list: '/api/dsh-audiogen/voices/list',
+  /** Provider voice catalog (Fish Audio's public list) for the panel's picker. */
+  catalog: '/api/dsh-audiogen/voices/catalog',
   delete: '/api/dsh-audiogen/voices/delete',
   recommend: '/api/dsh-audiogen/voices/recommend',
   recommendHistory: {

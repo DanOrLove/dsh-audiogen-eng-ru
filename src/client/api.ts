@@ -7,7 +7,7 @@ import {
   ENHANCE_API, GENERATE_API, HISTORY_API, LIBRARY_API, TASK_API, VOICES_API,
   type GenerateAudioRequest, type GeneratedAudio, type HistoryEntry,
   type LibraryEntry, type LibrarySaveRequest, type LibraryUpdateRequest,
-  type VoiceEntry, type VoicesListRequest, type VoicesDeleteRequest,
+  type CatalogVoice, type VoiceEntry, type VoicesListRequest, type VoicesDeleteRequest,
   type VoicesRecommendRequest, type VoiceRecommendation, type VoiceRecommendRecord,
 } from '../protocol.ts'
 
@@ -124,6 +124,31 @@ export class AudiogenApi {
       ...(body.truncated === undefined ? {} : { truncated: body.truncated }),
       ...(body.note === undefined ? {} : { note: body.note }),
       ...(body.code === undefined ? {} : { code: body.code }),
+      ...(body.message === undefined ? {} : { message: body.message }),
+    }
+  }
+
+  /** Provider voice catalog (Fish Audio) for the panel's voice picker. */
+  async voiceCatalog(request: { channel?: string; language?: string; limit?: number }): Promise<{
+    ok: boolean
+    source?: string
+    channel?: string
+    voices?: CatalogVoice[]
+    message?: string
+  }> {
+    const response = await postJson(VOICES_API.catalog, request)
+    const body = await response.json() as {
+      ok?: boolean
+      source?: string
+      channel?: string
+      voices?: CatalogVoice[]
+      message?: string
+    }
+    return {
+      ok: body.ok === true,
+      ...(body.source === undefined ? {} : { source: body.source }),
+      ...(body.channel === undefined ? {} : { channel: body.channel }),
+      ...(body.voices === undefined ? {} : { voices: body.voices }),
       ...(body.message === undefined ? {} : { message: body.message }),
     }
   }
