@@ -223,11 +223,16 @@ async function openAITTS(channel: AudioChannel, request: GenerateAudioRequest, s
   const base = endpointBase(channel.apiUrl)
   const endpoint = /\/audio\/speech(\?|$)/i.test(base) ? base : `${base}/audio/speech`
   const model = (request.upstream ?? request.model) || 'tts-1'
-  const voice = request.voice ?? 'alloy'
+  // Voice selection is provider-specific. OpenAI's own API requires a voice, so
+  // the openai preset keeps the historical default; every other compatible
+  // provider (Fish Audio via OpenRouter, for instance) chooses its own speaker
+  // when the field is omitted — forcing "alloy" there silently replaced it.
+  const requestedVoice = request.voice?.trim() ?? ''
+  const voice = requestedVoice !== '' ? requestedVoice : (channel.preset === 'openai' ? 'alloy' : '')
   const body: Record<string, unknown> = {
     model,
     input: request.prompt,
-    voice,
+    ...(voice !== '' ? { voice } : {}),
     response_format: request.format ?? 'mp3',
     ...(request.speed !== undefined ? { speed: request.speed } : {}),
     // OpenRouter (and compatible gateways) accept free-form style/emotion

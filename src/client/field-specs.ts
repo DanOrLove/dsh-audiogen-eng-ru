@@ -104,7 +104,7 @@ const SPECS: Record<FieldKey, Omit<FieldSpec, 'key' | 'presets'>> = {
   sampleRate: { label: 'Sample rate', type: 'select', options: ['16000', '24000', '32000', '44100'], placeholder: 'Default (44100)', hint: 'audio_setting.sample_rate: 16000-44100' },
   bitrate: { label: 'Bitrate bps', type: 'select', options: ['32000', '64000', '128000', '256000'], placeholder: 'Default (256000)', hint: 'audio_setting.bitrate: 32000-256000' },
   audioChannel: { label: 'Channels', type: 'select', options: ['1', '2'], placeholder: 'Default (1)', hint: 'audio_setting.channel (TTS)' },
-  voice: { label: 'Voice', type: 'text', placeholder: 'Custom voice', hint: 'voice_id (required for MiniMax) / voice (ElevenLabs)' },
+  voice: { label: 'Voice', type: 'text', placeholder: 'Custom voice', hint: 'voice_id (required for MiniMax) / voice (ElevenLabs) / provider-specific voice id for custom channels — leave empty to use the provider default (Fish Audio: any of its voice reference ids)' },
   instructions: { label: 'Instructions (style / emotion)', type: 'text', placeholder: 'e.g. laugh, whisper, speak slowly', hint: 'instructions: extra style/emotion hints for OpenAI-compatible endpoints (OpenRouter supports it)' },
   speed: { label: 'Speed', type: 'number', min: 0.5, max: 2, step: 0.1, placeholder: '1.0', hint: 'speed (MiniMax 0.5-2)' },
   emotion: { label: 'Emotion', type: 'text', placeholder: 'happy / sad / angry / nervous…', hint: 'voice_setting.emotion', advanced: true },
