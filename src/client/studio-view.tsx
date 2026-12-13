@@ -267,6 +267,8 @@ export function StudioView(props: {
   const [voiceCatalog, setVoiceCatalog] = useState<CatalogVoice[]>([])
   const [catalogLoading, setCatalogLoading] = useState(false)
   const [catalogError, setCatalogError] = useState<string | null>(null)
+  /** Voice-catalog language: '' follows the UI language, 'all' loads every language. */
+  const [catalogLang, setCatalogLang] = useState('')
   const [speed, setSpeed] = useState('')
   const [duration, setDuration] = useState('')
   const [lyrics, setLyrics] = useState('')
@@ -438,10 +440,11 @@ export function StudioView(props: {
     setCatalogLoading(true)
     setCatalogError(null)
     try {
-      const tag = typeof document === 'undefined' ? '' : document.documentElement.lang.split('-')[0]!.toLowerCase()
+      const uiTag = typeof document === 'undefined' ? '' : document.documentElement.lang.split('-')[0]!.toLowerCase()
+      const tag = catalogLang !== '' ? catalogLang : (uiTag === 'ru' || uiTag === 'en' ? uiTag : '')
       const result = await api.voiceCatalog({
         channel: currentChannelId,
-        ...(tag === 'ru' || tag === 'en' ? { language: tag } : {}),
+        ...(tag === '' || tag === 'all' ? {} : { language: tag }),
         limit: 150,
       })
       if (result.ok) setVoiceCatalog(result.voices ?? [])
@@ -900,6 +903,21 @@ export function StudioView(props: {
                   {catalogLoading ? '…' : voiceCatalog.length > 0 ? `Voices (${voiceCatalog.length})` : 'Load voices'}
                 </button>
               ) : null}
+            </div>
+            <div style={{ display: 'flex', gap: '6px', alignItems: 'center' }}>
+              <select
+                className={css.input}
+                value={catalogLang}
+                onChange={event => setCatalogLang(event.target.value)}
+                title="Language filter for the voice catalog"
+                style={{ width: 'auto' }}
+              >
+                <option value="">Auto</option>
+                <option value="ru">Русский</option>
+                <option value="en">English</option>
+                <option value="all">All languages</option>
+              </select>
+              <span className={css.hint}>{voiceCatalog.length === 0 ? 'Empty field = provider default' : `${voiceCatalog.length} voices loaded`}</span>
             </div>
             <datalist id="audiogen-voice-catalog">
               {voiceCatalog.map(entry => (

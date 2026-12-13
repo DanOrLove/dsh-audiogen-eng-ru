@@ -36,3 +36,34 @@ describe('mapFishVoices', () => {
     expect(mapFishVoices({ items: 'nope' })).toEqual([])
   })
 })
+
+describe('fetchFishVoices pagination', () => {
+  it('walks pages of at most 100 and stops at the requested size', async () => {
+    const { fetchFishVoices } = await import('../src/voice-catalog.ts')
+    const seen: string[] = []
+    const page = (start: number, count: number) => ({
+      items: Array.from({ length: count }, (_, i) => ({
+        _id: `v${start + i}`, title: `Voice ${start + i}`, languages: ['ru'], tags: ['female'],
+      })),
+    })
+    const fake = (async (input: unknown) => {
+      const url = String(input)
+      seen.push(url)
+      const size = Number(new URL(url).searchParams.get('page_size'))
+      const offset = Number(new URL(url).searchParams.get('offset'))
+      if (size > 100) return new Response(JSON.stringify({ status: 422 }), { status: 422 })
+      return new Response(JSON.stringify(page(offset, Math.min(size, 100 - 0))), { status: 200 })
+    }) as unknown as typeof fetch
+
+    const voices = await fetchFishVoices({ language: 'ru', limit: 150 }, fake)
+    expect(voices.length).toBe(150)
+    expect(seen.every(url => Number(new URL(url).searchParams.get('page_size')) <= 100)).toBe(true)
+    expect(seen.length).toBe(2)
+  })
+
+  it('returns an empty list when the provider refuses', async () => {
+    const { fetchFishVoices } = await import('../src/voice-catalog.ts')
+    const fake = (async () => new Response('{}', { status: 422 })) as unknown as typeof fetch
+    expect(await fetchFishVoices({ limit: 10 }, fake)).toEqual([])
+  })
+})

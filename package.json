@@ -1,7 +1,7 @@
 {
   "name": "dsh-audiogen",
   "description": "AI audio generation plugin for the DSH web GUI (English and Russian interfaces): multi-vendor TTS/music/sound-effect channels (OpenAI-compatible, ElevenLabs, MiniMax, Stability AI and custom), per-channel model/voice catalogs, Agent tools and a sidebar AI Audio panel.",
-  "version": "0.5.9",
+  "version": "0.5.10",
   "type": "module",
   "main": "lib/index.js",
   "exports": {
