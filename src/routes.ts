@@ -222,14 +222,19 @@ function resolveChannelRequest(
     const mapping = target!.models.find(model => model.alias === alias)!
     return { ok: true, request: { ...request, model: alias, upstream: mapping.id, channelId: target!.id, channel: target!.name } }
   }
-  const hosting = view.channels.filter(channel => channel.models.some(model => model.alias === asked))
+  // A model may be addressed by its display alias or by its upstream id
+  // ("Fish Audio S3 Pro" or "fish-audio/s3-pro:free"), so agents and users can
+  // pass whichever name they have at hand.
+  const matchesModel = (channel: typeof view.channels[number]): boolean =>
+    channel.models.some(model => model.alias === asked || model.id === asked)
+  const hosting = view.channels.filter(matchesModel)
   if (hosting.length === 0) {
-    const available = [...new Set(view.channels.flatMap(channel => channel.models.map(model => model.alias)))]
+    const available = [...new Set(view.channels.flatMap(channel => channel.models.flatMap(model => [model.alias, model.id])))]
     return { ok: false, code: 'audio-model-not-configured', message: `Model/voice "${asked}" is not configured in any channel; available: ${available.join(', ') || '(none)'}` }
   }
-  const picked = target !== undefined && target.models.some(model => model.alias === asked) ? target : hosting[0]!
-  const mapping = picked.models.find(model => model.alias === asked)!
-  return { ok: true, request: { ...request, model: asked, upstream: mapping.id, channelId: picked.id, channel: picked.name } }
+  const picked = target !== undefined && matchesModel(target) ? target : hosting[0]!
+  const mapping = picked.models.find(model => model.alias === asked || model.id === asked)!
+  return { ok: true, request: { ...request, model: mapping.alias, upstream: mapping.id, channelId: picked.id, channel: picked.name } }
 }
 
 /** Build the library type from a generation mode (voice_design → voice). */
