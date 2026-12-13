@@ -132,9 +132,11 @@ function resolveModel(config: AgentAudioToolConfig, requested: unknown): {
     const options = entries.map(entry => `"${entry.channel.name} · ${entry.alias}"`).join(', ')
     throw new AudioGenError(`Multiple audio models/voices are available — ask the user which channel and model to use, then call again. Options: ${options}.`, 'model-choice-required')
   }
-  const hosting = entries.filter(entry => entry.alias === wanted)
+  // Accept the display alias or the upstream id: agents and users name a model
+  // either way ("Fish Audio S3 Pro" / "fish-audio/s3-pro:free").
+  const hosting = entries.filter(entry => entry.alias === wanted || entry.upstream === wanted)
   if (hosting.length === 0) {
-    const available = [...new Set(entries.map(entry => entry.alias))].join(', ')
+    const available = [...new Set(entries.flatMap(entry => [entry.alias, entry.upstream]))].join(', ')
     throw new AudioGenError(`Audio model/voice "${wanted}" is not configured. Choose one of: ${available}.`, 'audio-model-not-configured')
   }
   const preferred = hosting.find(entry => entry.channel.id === config.defaultChannelId)
