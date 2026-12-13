@@ -61,9 +61,24 @@ export function apply(ctx: ClientContext): void {
     inject: () => settingsCard.inject(),
   }, AudioGenSettingsCard))
 
+  // A hot-reloaded client module gets a fresh module scope while the DOM it
+  // mounted earlier survives, so the newest instance must dispose its
+  // predecessor before mounting — otherwise the sidebar stacks one row per
+  // reload (and rows from an older plugin version stay behind).
+  const UI_DISPOSER_KEY = Symbol.for('dsh-audiogen:ui-disposer')
+  const uiRegistry = globalThis as unknown as Record<symbol, (() => void) | undefined>
+
   let uiDisposer: (() => void) | undefined
   const mountUi = (): void => {
     if (uiDisposer !== undefined) return
+    const staleDisposer = uiRegistry[UI_DISPOSER_KEY]
+    if (staleDisposer !== undefined) {
+      try {
+        staleDisposer()
+      } catch (error) {
+        console.warn('[dsh-audiogen] previous instance dispose failed:', error)
+      }
+    }
     const controller = new AudioGenController()
     const api = new AudiogenApi()
     const disposers: Array<() => void> = []
@@ -73,10 +88,17 @@ export function apply(ctx: ClientContext): void {
     } catch (error) {
       console.warn('[dsh-audiogen] mount failed:', error)
     }
-    uiDisposer = () => {
+    const disposeAll = (): void => {
       for (const dispose of disposers.splice(0)) dispose()
-      uiDisposer = undefined
+      if (uiRegistry[UI_DISPOSER_KEY] === disposeAll) delete uiRegistry[UI_DISPOSER_KEY]
     }
+    uiDisposer = disposeAll
+    uiRegistry[UI_DISPOSER_KEY] = disposeAll
+  }
+  const unmountUi = (): void => {
+    const dispose = uiDisposer
+    uiDisposer = undefined
+    dispose?.()
   }
   const syncEnabled = (): void => {
     const snapshot = scope.getSnapshot()
@@ -84,7 +106,7 @@ export function apply(ctx: ClientContext): void {
       ? snapshot.value?.enabled ?? true
       : snapshot.status === 'unavailable'
     if (enabled) mountUi()
-    else uiDisposer?.()
+    else unmountUi()
   }
   scope.subscribe(syncEnabled)
   syncEnabled()

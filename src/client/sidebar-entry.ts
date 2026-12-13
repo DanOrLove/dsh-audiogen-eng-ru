@@ -59,6 +59,11 @@ function placeEntry(root: HTMLElement, entry: HTMLButtonElement): boolean {
 }
 
 export function mountSidebarEntry(controller: AudioGenController, label: string, tooltip: string): () => void {
+  // Drop entries left behind by a previous module instance (hot reload or a
+  // version swap), so the sidebar never stacks duplicate rows.
+  for (const stale of document.querySelectorAll(ENTRY_SELECTOR)) {
+    if (stale instanceof HTMLElement) stale.remove()
+  }
   const entry = createEntry(controller, label, tooltip)
   let root: HTMLElement | undefined
   let placed = false

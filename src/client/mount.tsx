@@ -41,6 +41,10 @@ export function mountPanel(
       container.remove()
       container = undefined
     }
+    // Remove panel containers orphaned by a previous module instance.
+    for (const stale of document.querySelectorAll(PANEL_VIEW_SELECTOR)) {
+      if (stale instanceof HTMLElement && stale !== container) stale.remove()
+    }
     const column = conversationColumn()
     if (column === undefined) return
     container = document.createElement('div')
