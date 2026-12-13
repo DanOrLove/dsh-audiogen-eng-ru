@@ -614,10 +614,41 @@ export function makeRoutes(deps: AudiogenRoutesDeps): WebRoute[] {  const guard 
         if (!guard(req, res, 'POST')) return
         const descriptor = deps.settings.describe({ redactSecrets: true })
           .find(candidate => String(candidate.ns) === AUDIOGEN_SETTINGS_NAMESPACE)
+        const live = deps.resolveChannels()
+        let view = descriptor === undefined ? undefined : toView(descriptor)
+        const projected = (view?.value as { channels?: unknown[] } | undefined)?.channels
+        const projectedEmpty = !Array.isArray(projected) || projected.length === 0
+        // The settings projection can lag behind the configuration the engine
+        // actually runs (for example when a channel list was written outside
+        // the settings form). Serve the live channels so the panel never claims
+        // "no audio API" while generation works.
+        if (live.channels.length > 0 && (view === undefined || projectedEmpty)) {
+          const previous = (typeof view?.value === 'object' && view.value !== null)
+            ? view.value as Record<string, unknown>
+            : {}
+          const value: Record<string, unknown> = {
+            ...previous,
+            channels: live.channels.map(channel => ({
+              id: channel.id,
+              preset: channel.preset,
+              name: channel.name,
+              apiUrl: channel.apiUrl,
+              models: channel.models.map(model => ({ alias: model.alias, id: model.id })),
+            })),
+            channelSecrets: {},
+            defaultChannelId: live.defaultChannelId,
+          }
+          const secrets = live.channels
+            .filter(channel => channel.apiKey.trim() !== '')
+            .map(channel => ({ path: ['channelSecrets', channel.id], set: true }))
+          view = view === undefined
+            ? { ns: String(AUDIOGEN_SETTINGS_NAMESPACE), value, secrets, revision: 0 }
+            : { ...view, value, secrets }
+        }
         writeJson(res, 200, {
           ok: true,
           value: {
-            namespaces: descriptor === undefined ? [] : [toView(descriptor)],
+            namespaces: view === undefined ? [] : [view],
             writable: deps.settings.writable !== false,
           },
         })

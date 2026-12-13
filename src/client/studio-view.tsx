@@ -1336,7 +1336,14 @@ export function StudioView(props: {
           </label>
         ) : null}
 
-        {!connected && <p className={css.hint}>{tt('config.missing')}</p>}
+        {!connected && (
+          <p className={css.hint}>
+            {tt('config.missing')}{' '}
+            <button type="button" className={css.ghostButton} onClick={() => { void scope.load() }}>
+              {tt('config.retry')}
+            </button>
+          </p>
+        )}
         {mode === 'voice_recommend' ? (
           <button
             type="button"

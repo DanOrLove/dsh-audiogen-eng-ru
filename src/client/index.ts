@@ -94,6 +94,20 @@ export function apply(ctx: ClientContext): void {
     } catch (error) {
       console.warn('[dsh-audiogen] mount failed:', error)
     }
+    // The settings snapshot is a snapshot: re-read it whenever the panel is
+    // opened or the page regains focus, so a channel added elsewhere (another
+    // tab, the settings card, a config edit) shows up without a page reload.
+    let wasOpen = controller.getSnapshot().panelOpen
+    disposers.push(controller.subscribe(() => {
+      const open = controller.getSnapshot().panelOpen
+      if (open && !wasOpen) void scope.load()
+      wasOpen = open
+    }))
+    const refreshWhenVisible = (): void => {
+      if (document.visibilityState === 'visible') void scope.load()
+    }
+    document.addEventListener('visibilitychange', refreshWhenVisible)
+    disposers.push(() => document.removeEventListener('visibilitychange', refreshWhenVisible))
     const disposeAll = (): void => {
       for (const dispose of disposers.splice(0)) dispose()
       if (uiRegistry[UI_DISPOSER_KEY] === disposeAll) delete uiRegistry[UI_DISPOSER_KEY]

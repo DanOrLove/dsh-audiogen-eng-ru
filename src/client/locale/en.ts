@@ -29,6 +29,7 @@ export const en = {
   'history.empty': 'No audio history yet.',
   'config.missing': 'No audio API configured. Open Settings → Plugins → dsh-audiogen and add a channel.',
   'config.disabled': 'The plugin is disabled. Enable it in Settings.',
+  'config.retry': 'Retry',
   'settings.title': 'AI Audio (dsh-audiogen)',
   'settings.description': 'Configure multi-vendor audio generation endpoints and keys',
   'settings.collapse': 'Collapse',
