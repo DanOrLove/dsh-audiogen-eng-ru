@@ -107,7 +107,7 @@ function messageOf(error: unknown): string {
   return error instanceof Error ? error.message : String(error)
 }
 
-function parseGenerateRequest(body: Record<string, unknown>): GenerateAudioRequest | undefined {
+export function parseGenerateRequest(body: Record<string, unknown>): GenerateAudioRequest | undefined {
   const mode = body.mode === 'music' ? 'music' : body.mode === 'sfx' ? 'sfx' : body.mode === 'voice_design' ? 'voice_design' : 'tts'
   const prompt = typeof body.prompt === 'string' ? body.prompt.trim() : ''
   if (prompt === '') return undefined
@@ -137,6 +137,9 @@ function parseGenerateRequest(body: Record<string, unknown>): GenerateAudioReque
     model: typeof body.model === 'string' ? body.model.trim() : '',
     prompt,
     ...(typeof body.voice === 'string' && body.voice.trim() !== '' ? { voice: body.voice.trim() } : {}),
+    // OpenRouter-style TTS instructions: parsed explicitly, because this parser
+    // whitelists fields instead of forwarding the body.
+    ...(str(body.instructions) !== undefined ? { instructions: str(body.instructions)! } : {}),
     ...(typeof body.previewText === 'string' && body.previewText.trim() !== '' ? { previewText: body.previewText.trim() } : {}),
     ...(num(body.speed) !== undefined ? { speed: num(body.speed)! } : {}),
     ...(num(body.duration) !== undefined ? { duration: num(body.duration)! } : {}),
