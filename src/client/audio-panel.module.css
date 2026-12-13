@@ -1427,3 +1427,61 @@
   white-space: pre-wrap;
   word-break: break-word;
 }
+
+/* ---- provider voice picker (custom list: native datalist cannot scroll) ---- */
+.voicePicker {
+  margin-top: 6px;
+  border: 1px solid var(--dsw-alias-border-l2, #e5e7eb);
+  border-radius: 10px;
+  background: var(--dsw-alias-bg-layer-1, #fff);
+  display: flex;
+  flex-direction: column;
+  max-height: 320px;
+  overflow: hidden;
+}
+
+.voiceSearchRow {
+  padding: 8px;
+  border-bottom: 1px solid var(--dsw-alias-border-l1, #eef0f2);
+  flex: none;
+}
+
+.voiceOptions {
+  display: flex;
+  flex-direction: column;
+  overflow-y: auto;
+  max-height: 264px;
+  padding: 4px;
+}
+
+.voiceOption {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 10px;
+  padding: 6px 8px;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  font: inherit;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.voiceOption:hover,
+.voiceOption[data-active='true'] {
+  background: var(--dsw-alias-bg-layer-2, #f3f4f6);
+}
+
+.voiceTitle {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.voiceMeta {
+  flex: none;
+  font-size: 12px;
+  color: var(--dsw-alias-label-tertiary, #9ca3af);
+}

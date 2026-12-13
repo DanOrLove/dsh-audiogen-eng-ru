@@ -269,6 +269,9 @@ export function StudioView(props: {
   const [catalogError, setCatalogError] = useState<string | null>(null)
   /** Voice-catalog language: '' follows the UI language, 'all' loads every language. */
   const [catalogLang, setCatalogLang] = useState('')
+  /** Custom, scrollable picker state (a native datalist cannot be scrolled). */
+  const [voicePickerOpen, setVoicePickerOpen] = useState(false)
+  const [voiceQuery, setVoiceQuery] = useState('')
   const [speed, setSpeed] = useState('')
   const [duration, setDuration] = useState('')
   const [lyrics, setLyrics] = useState('')
@@ -434,6 +437,13 @@ export function StudioView(props: {
     return picked?.channelId ?? ''
   }, [modelOptions.models, model, visibleModels])
 
+  /** Voices matching the picker's search box (title or id). */
+  const filteredVoices = useMemo(() => {
+    const query = voiceQuery.trim().toLowerCase()
+    if (query === '') return voiceCatalog
+    return voiceCatalog.filter(entry => entry.title.toLowerCase().includes(query) || entry.id.toLowerCase().includes(query))
+  }, [voiceCatalog, voiceQuery])
+
   /** Load the provider's public voice catalog so Voice becomes a picker. */
   const loadVoiceCatalog = async (): Promise<void> => {
     if (currentChannelId === '' || catalogLoading) return
@@ -447,8 +457,13 @@ export function StudioView(props: {
         ...(tag === '' || tag === 'all' ? {} : { language: tag }),
         limit: 150,
       })
-      if (result.ok) setVoiceCatalog(result.voices ?? [])
-      else setCatalogError(result.message ?? 'voice catalog unavailable')
+      if (result.ok) {
+        setVoiceCatalog(result.voices ?? [])
+        setVoiceQuery('')
+        setVoicePickerOpen(true)
+      } else {
+        setCatalogError(result.message ?? 'voice catalog unavailable')
+      }
     } catch (error) {
       setCatalogError(error instanceof Error ? error.message : String(error))
     } finally {
@@ -896,11 +911,18 @@ export function StudioView(props: {
                 <button
                   type="button"
                   className={css.ghostButton}
-                  onClick={() => { void loadVoiceCatalog() }}
+                  onClick={() => {
+                    if (voiceCatalog.length > 0) {
+                      setVoiceQuery('')
+                      setVoicePickerOpen(open => !open)
+                    } else {
+                      void loadVoiceCatalog()
+                    }
+                  }}
                   disabled={catalogLoading}
                   title="Load the provider's public voice list (Fish Audio) and pick from it"
                 >
-                  {catalogLoading ? '…' : voiceCatalog.length > 0 ? `Voices (${voiceCatalog.length})` : 'Load voices'}
+                  {catalogLoading ? '…' : voicePickerOpen ? 'Hide voices' : voiceCatalog.length > 0 ? `Voices (${voiceCatalog.length})` : 'Load voices'}
                 </button>
               ) : null}
             </div>
@@ -919,13 +941,41 @@ export function StudioView(props: {
               </select>
               <span className={css.hint}>{voiceCatalog.length === 0 ? 'Empty field = provider default' : `${voiceCatalog.length} voices loaded`}</span>
             </div>
-            <datalist id="audiogen-voice-catalog">
-              {voiceCatalog.map(entry => (
-                <option key={entry.id} value={entry.id}>
-                  {entry.title}{entry.gender === '' ? '' : ` · ${entry.gender}`}
-                </option>
-              ))}
-            </datalist>
+            {voicePickerOpen && voiceCatalog.length > 0 ? (
+              <div className={css.voicePicker}>
+                <div className={css.voiceSearchRow}>
+                  <input
+                    className={css.input}
+                    value={voiceQuery}
+                    autoFocus
+                    placeholder="Search voices…"
+                    onChange={event => setVoiceQuery(event.target.value)}
+                    onKeyDown={event => { if (event.key === 'Escape') setVoicePickerOpen(false) }}
+                  />
+                </div>
+                <div className={css.voiceOptions} role="listbox" aria-label="Provider voices">
+                  {filteredVoices.length === 0 ? (
+                    <span className={css.hint} style={{ padding: '8px' }}>No voice matches “{voiceQuery}”.</span>
+                  ) : filteredVoices.map(entry => (
+                    <button
+                      type="button"
+                      key={entry.id}
+                      role="option"
+                      aria-selected={entry.id === voice}
+                      data-active={entry.id === voice ? 'true' : undefined}
+                      className={css.voiceOption}
+                      title={entry.id}
+                      onClick={() => { setVoice(entry.id); setVoicePickerOpen(false) }}
+                    >
+                      <span className={css.voiceTitle}>{entry.title}</span>
+                      <span className={css.voiceMeta}>
+                        {[entry.gender, entry.languages.slice(0, 2).join('/')].filter(part => part !== '').join(' · ')}
+                      </span>
+                    </button>
+                  ))}
+                </div>
+              </div>
+            ) : null}
             {catalogError === null ? null : <span className={css.hint}>{catalogError}</span>}
           </div>
         )
