@@ -1,64 +1,105 @@
-# dsh-audiogen 项目开发总结
+# dsh-audiogen — project summary
 
-## 项目定位
-- 目标：创建一个 DSH 插件，类似 `dsh-imagegen`，可在会话中直接触发生成音频。
-- 覆盖能力：
-  - 音色设计
-  - TTS 文本转语音（可基于设计的音色/音效进行生成）
-  - 音乐生成
-  - 音效生成
-- 插件命名：`dsh-audiogen`
-- 仓库：`git@github.com:shimingming520/dsh-audiogen.git`
-- 本地路径：`/Users/shimingming/Projects_code/dsh-audiogen`
-- 当前状态：已实现可安装的 DSH 插件雏形（宿主 + 浏览器端），包含多厂商音频渠道、设置卡片、侧边栏「AI 音频」面板和 Agent `generate_audio` 工具。
+A DSH (DeepSeek Harness) web plugin that adds AI audio generation to the GUI: multi-vendor
+text-to-speech, music, sound effects and voice design, available from a sidebar panel and from
+the Agent through tools.
 
-## 实际结构（DSH Bundle 插件）
+- **Fork of** [shimingming520/dsh-audiogen](https://github.com/shimingming520/dsh-audiogen) 0.4.26,
+  Apache-2.0 with the original copyright and NOTICE retained.
+- **Repo**: `https://github.com/DanOrLove/dsh-audiogen-eng-ru` (not published on npm; installed
+  from GitHub or a local build).
+- **Fork changes**: `zh-CN` interface dictionary and Chinese docs removed; Russian (`ru`) interface
+  dictionary added; English is the canonical key source; documentation is `README.md` (English)
+  and `README.ru.md` (Russian).
+
+## What it does
+
+- **Four modes**: `tts`, `music`, `sfx`, `voice_design`.
+- **Channels**: independent vendor/API endpoints. Built-in presets are MiniMax, ElevenLabs and
+  Stability AI; anything else (OpenAI-compatible TTS gates, generic audio POST endpoints) is added
+  as a custom provider.
+- **Per-channel catalogs**: model/voice aliases, capability categories (`tts` / `music` / `sfx`),
+  one-click discovery from the vendor (`discoverAudioModels`), and per-model advanced fields.
+- **Compare mode**: the same prompt across 2–4 models with per-model overrides, results grouped.
+- **Prompt enhancement**: rewrites a rough prompt into a generation-ready description using the
+  DSH LLM model selected in Settings → Models (falls back to the Agent default model; no extra key).
+- **History and resource library**: generated audio and its parameters are persisted locally, and
+  library entries keep full provenance (channel, model, voice id, prompt, params snapshot) so they
+  can be reused without regenerating.
+- **Voice management**: browse/filter vendor voice libraries, let the LLM pick top-k voices for a
+  natural-language requirement (validated against the pool), delete account-owned voices, and cast
+  voices per character with deterministic hard filters plus a saved cast plan.
+- **Agent tools**: `generate_audio`, `search_audio_library`, `manage_audio_voices`; plus bundled
+  session skills under `skills/`.
+
+## Structure (DSH bundle plugin)
+
 ```text
 dsh-audiogen/
-├── package.json           # dsh.bundle + dsh.client 声明
-├── cordis.patch.yml       # 插件行
-├── lib/                   # 预构建 node/client bundle
+├── package.json            # dsh.bundle + dsh.client declarations, scripts
+├── cordis.patch.yml        # plugin row
+├── lib/                    # prebuilt host + client bundles (committed)
 ├── src/
-│   ├── index.ts           # 宿主插件
-│   ├── protocol.ts        # 共享协议
-│   ├── audio-engine.ts    # 多厂商生成引擎
-│   ├── audio-presets.ts   # 预置厂商
-│   ├── audio-store.ts     # 音频/历史持久化
-│   ├── routes.ts          # /api/dsh-audiogen/*
-│   ├── agent-audio-tools.ts
-│   └── client/            # 浏览器端：侧边栏、设置卡片、面板、工具视图
-└── skills/                # 会话技能定义（design / tts / music / sfx）
+│   ├── index.ts            # host plugin: settings schema, mounts, tool registration
+│   ├── protocol.ts         # shared types and /api/dsh-audiogen route constants
+│   ├── audio-engine.ts     # multi-vendor generation engine + vendor error handling
+│   ├── audio-presets.ts    # built-in provider catalog (MiniMax, ElevenLabs, Stability)
+│   ├── audio-models.ts     # host-side model/voice discovery per vendor
+│   ├── audio-scheduler.ts  # global FIFO budget for concurrent upstream calls
+│   ├── audio-store.ts      # audio files, history and resource library persistence
+│   ├── routes.ts           # /api/dsh-audiogen/* (settings, generate, voices, library, history)
+│   ├── prompt-enhance.ts   # LLM prompt rewriting (agent default model)
+│   ├── voice-manager.ts    # vendor voice listing / filtering / deletion
+│   ├── voice-recommend.ts  # LLM voice recommendation + recommendation history
+│   ├── voice-cast.ts       # deterministic casting filters, validation, cast-plan storage
+│   ├── agent-audio-tools.ts# generate_audio / search_audio_library / manage_audio_voices
+│   └── client/             # browser half
+│       ├── index.ts        # registers locale (en, ru), settings card, sidebar entry, panel
+│       ├── locale/en.ts    # canonical English dictionary
+│       ├── locale/ru.ts    # Russian dictionary (mirrors the English keys)
+│       ├── AudioGenPanel.tsx   # panel shell: Studio / Library / Voices tabs
+│       ├── studio-view.tsx     # generation form, results, compare mode, history
+│       ├── library-view.tsx    # resource library browsing, search, tags, provenance
+│       ├── voices-view.tsx     # vendor voice management and recommendation UI
+│       ├── SettingsCard.tsx    # Settings → Plugins → AI Audio (channels, flags)
+│       └── …                   # api, controller, settings-scope, field-specs, player, styles
+├── skills/                 # session skills: design / tts / music / sfx / voice-cast / voice-management
+├── docs/images/            # screenshots used by the READMEs
+└── tests/                  # vitest specs (voice cast, voice manager, recommendations, output format)
 ```
 
-## 会话内触发示例
-```text
-/audio:design 一个温暖复古的合成器音色
-/audio:tts 用上面设计的音色朗读这句话
-/audio:music 生成一段 30 秒的 Lo-fi 背景音乐
-/audio:sfx 生成一声科幻风格的 UI 提示音
+## Runtime layout
+
+- **Host**: mounts the plugin settings section, the `/api/dsh-audiogen/*` route family
+  (loopback-only), the generation proxy, audio/history/library serving, and the Agent tools.
+  API keys live in the DSH settings document; requests are proxied host-side.
+- **Client**: sidebar entry **AI Audio**, the panel with Studio / Library / Voices tabs, and the
+  settings card. Interface copy comes from the `en` and `ru` dictionaries; the plugin registers the
+  `ru` language and follows the DSH language setting (English default).
+- **Data**: under `~/.dsh/dsh-audiogen/` — `audio/`, history JSON, `library/`, and
+  `cast-selections.json`.
+
+## Local development
+
+```bash
+pnpm install
+pnpm run typecheck
+pnpm test
+pnpm run build      # regenerates lib/
 ```
 
-也可以提供统一入口：
-```text
-/audiogen 生成一段赛博朋克风格的音效
+Install into a profile from a local checkout:
+
+```bash
+dsh plugin --profile web add /absolute/path/to/dsh-audiogen-eng-ru
 ```
 
-## 进度
-- [x] 初始化插件元数据：`package.json`（dsh.bundle/dsh.client）、`cordis.patch.yml`、`README.md`、Apache-2.0 许可证。
-- [x] 实现 skills 定义：design / tts / music / sfx。
-- [x] 接入多厂商音频生成后端：OpenAI 兼容 TTS、ElevenLabs、MiniMax、Stability Audio、自定义接口。
-- [x] 定义参数规范：文本、模型/音色、语速、时长、采样/输出格式等。
-- [x] 支持组合能力：先设计描述，再用 `generate_audio` 生成。
-- [x] 已构建 `lib/`，可通过 `dsh plugin add /path/to/dsh-audiogen` 或 tarball 安装。
-- [x] 已提交到本地 Git（可继续推送 GitHub）。
-- [x] v0.4.0 资源库：生成结果可入库（生成前勾选 / 结果卡星标 / 设置自动入库），按类型分目录
-      （voice/male|female|custom、music、sfx、tts/<音色键>），完整溯源（渠道/模型/音色/参数快照），
-      资源库支持搜索、标签、重命名、移动分类、批量管理与详情抽屉（复制参数 / 复用音色）；
-      Agent 侧新增 `save_to_library` 参数与 `search_audio_library` 工具；
-      面板重构为「生成 | 资源库」双 Tab，自定义播放器整体美化。
-- [ ] 真机验证各厂商接口字段；按需补充更多预置厂商。
+Restart `dsh web` afterwards.
 
-## 新会话开发提示
-- 在新会话中直接说：
-  > 继续开发 `/Users/shimingming/Projects_code/dsh-audiogen` 插件，按照 `PROJECT_SUMMARY.md` 推进。
-- 工作目录：`/Users/shimingming/Projects_code/dsh-audiogen`
+## Status notes
+
+- Multi-vendor request fields follow each vendor's official protocol; gateway/relay endpoints that
+  only expose OpenAI-compatible routes are handled with a fallback path.
+- Voice browsing and deletion are limited to MiniMax and ElevenLabs (the vendors with a usable
+  voice-library API).
+- Fork docs: English canonical, Russian translation; upstream Chinese docs are not shipped.

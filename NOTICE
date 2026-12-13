@@ -1,0 +1,12 @@
+dsh-audiogen (English/Russian fork)
+Copyright 2026 the dsh-audiogen contributors
+Upstream: https://github.com/shimingming520/dsh-audiogen
+Licensed under the Apache License, Version 2.0 (see LICENSE).
+
+This fork keeps the original Apache-2.0 license and copyright notices.
+Changes relative to upstream 0.4.26:
+  - Chinese (zh-CN) interface dictionary and Chinese documentation removed;
+  - Russian (ru) interface dictionary added;
+  - English is the canonical key source; source comments, host messages and
+    bundled skills are written in English;
+  - documentation split into README.md (English) and README.ru.md (Russian).
