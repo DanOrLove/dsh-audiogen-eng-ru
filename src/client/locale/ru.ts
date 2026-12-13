@@ -29,7 +29,7 @@ export const ru: Record<AudioGenKey, string> = {
   'result.done': 'Готово, аудиофайлов: {count}.',
   'history.title': 'История',
   'history.empty': 'История аудио пока пуста.',
-  'config.missing': 'API для аудио не настроен. Откройте Настройки > Плагины > AI-аудио и добавьте канал.',
+  'config.missing': 'API для аудио не настроен. Откройте «Настройки → Плагины → dsh-audiogen» и добавьте канал.',
   'config.disabled': 'Плагин отключён. Включите его в настройках.',
   'settings.title': 'AI-аудио (dsh-audiogen)',
   'settings.description': 'Настройте адреса и ключи сервисов генерации аудио разных провайдеров',

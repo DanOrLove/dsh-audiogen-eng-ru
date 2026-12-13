@@ -53,13 +53,19 @@ export function apply(ctx: ClientContext): void {
     return () => { for (const dispose of disposers) dispose() }
   }, 'dsh-audiogen: settings scope invalidation')
 
+  // dsh 0.3 exposes a bundle's configuration through `plugins.bundle.config`
+  // (keyed by the bundle's package name). The `settings.plugin.item` slot this
+  // plugin was originally written against no longer exists in 0.3, so the card
+  // silently never rendered and the plugin had no settings surface at all.
+  // The casts bridge the compile-time slot table shipped with the plugin's
+  // older `@deepseek-ai/dsh-client-ui-slots` devDependency.
   const settingsCard = new AudioGenSettingsCardController(scope)
-  ctx.slots.inject('settings.plugin.item', () => ctx.slots.register({
-    name: 'settings.plugin.item',
+  ctx.slots.inject('plugins.bundle.config' as never, () => ctx.slots.register({
+    name: 'plugins.bundle.config',
     key: 'dsh-audiogen',
     locale: NS,
     inject: () => settingsCard.inject(),
-  }, AudioGenSettingsCard))
+  } as never, AudioGenSettingsCard as never))
 
   // A hot-reloaded client module gets a fresh module scope while the DOM it
   // mounted earlier survives, so the newest instance must dispose its

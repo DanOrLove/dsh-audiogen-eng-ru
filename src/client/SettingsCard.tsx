@@ -1,7 +1,8 @@
 /**
  * The dsh-audiogen settings card.
  *
- * Registers into the official `settings.plugin.item` slot. It manages a list
+ * Registers into the bundle page's `plugins.bundle.config` slot, so it opens
+ * from Settings → Plugins → dsh-audiogen. It manages a list
  * of audio channels (each with API URL, per-channel secret, and model/voice
  * catalog), plus master switches.
  *
@@ -13,7 +14,7 @@
  */
 
 import { useEffect, useMemo, useState } from 'react'
-import type { InjectFace, PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots'
+import type { InjectFace, PropsLocale } from '@deepseek-ai/dsh-client-ui-slots'
 import type {} from '@deepseek-ai/dsh-client-ui-settings-plugins/client'
 import { createSnapshotStore, type SnapshotStore } from '@deepseek-ai/dsh-client-store'
 import { CardForm, booleanField, textField, type CardActions, type CardShell, type FieldState as CardFieldState } from './settings-form.ts'
@@ -97,8 +98,17 @@ export class AudioGenSettingsCardController {
   }
 }
 
+/**
+ * dsh renders this card inside the bundle page of `plugins.bundle.config`
+ * (`view: 'page'`), which is the only view it asks for; the field is declared
+ * optional so the card also renders under test harnesses that pass no view.
+ */
+export interface AudioGenConfigViewProps {
+  readonly view?: 'summary' | 'page'
+}
+
 export type AudioGenSettingsCardProps =
-  PropsRuntime<'settings.plugin.item'>
+  AudioGenConfigViewProps
   & PropsLocale<'dsh-audiogen'>
   & InjectFace<AudioGenSettingsCardFace>
 
