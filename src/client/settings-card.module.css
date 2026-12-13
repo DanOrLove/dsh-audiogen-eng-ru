@@ -3,8 +3,8 @@
  * chrome (@deepseek-ai/dsh-client-ui-settings-plugins PluginCard + fields) so
  * the card reads as a sibling of the bash / agent-loop / web-search cards;
  * colors ride the dsh --dsw-* tokens. The channel section follows the DSH
- * "模型" settings design language: provider rows, equal-width add actions and
- * the inline channel editor (provider select, API key, 自定义设置, 模型目录).
+ * "Models" settings design language: provider rows, equal-width add actions and
+ * the inline channel editor (provider select, API key, custom settings, model catalog).
  */
 
 .card {
@@ -452,7 +452,7 @@
   color: var(--dsw-alias-label-tertiary);
 }
 
-/* 自定义设置 disclosure */
+/* Custom settings disclosure */
 .customSettings {
   border-top: 1px solid var(--dsw-alias-border-l2);
   padding-top: 10px;

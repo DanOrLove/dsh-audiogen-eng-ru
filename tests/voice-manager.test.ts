@@ -1,7 +1,7 @@
 /**
- * voice-manager 单元测试：mock globalThis.fetch，覆盖 MiniMax/ElevenLabs
- * 的音色列表（标准化+筛选）与删除保护逻辑。
- * 运行：pnpm test（vitest）
+ * voice-manager unit tests: mock globalThis.fetch to cover MiniMax/ElevenLabs
+ * voice listing (normalization + filtering) and the delete-protection logic.
+ * Run: pnpm test (vitest)
  */
 import { test } from 'vitest'
 import assert from 'node:assert/strict'
@@ -49,25 +49,25 @@ function installFetch(routes: FakeRoute[]): void {
   }
 }
 
-test('languageFromMiniMaxId 检测语言前缀', () => {
+test('languageFromMiniMaxId detects the language prefix', () => {
   assert.equal(languageFromMiniMaxId('Chinese (Mandarin)_A'), 'Chinese (Mandarin)')
   assert.equal(languageFromMiniMaxId('Japanese_B'), 'Japanese')
   assert.equal(languageFromMiniMaxId('Arrogant_Miss'), undefined)
 })
 
-test('list MiniMax：system + custom 合并并标准化', async () => {
+test('list MiniMax: merges and normalizes system + custom voices', async () => {
   installFetch([
     {
       url: '/v1/get_voice', method: 'POST',
       body: {
         system_voice: [
-          { voice_id: 'Chinese (Mandarin)_Reliable_Executive', voice_name: '沉稳高管', description: ['沉稳可靠'] },
+          { voice_id: 'Chinese (Mandarin)_Reliable_Executive', voice_name: 'Composed Executive', description: ['composed and reliable'] },
         ],
         voice_cloning: [
-          { voice_id: 'voice_abc', voice_name: '定制音色', description: ['自定义'] },
+          { voice_id: 'voice_abc', voice_name: 'Custom Voice', description: ['custom'] },
         ],
         voice_generation: [
-          { voice_id: 'voice_gen', voice_name: '生成音色' },
+          { voice_id: 'voice_gen', voice_name: 'Generated Voice' },
         ],
         base_resp: { status_code: 0 },
       },
@@ -83,24 +83,24 @@ test('list MiniMax：system + custom 合并并标准化', async () => {
   const custom = result.voices.find(entry => entry.voice_id === 'voice_abc')!
   assert.equal(custom.source, 'custom')
   assert.equal(custom.deletable, true)
-  assert.equal(custom.description, '自定义')
+  assert.equal(custom.description, 'custom')
 })
 
-test('list MiniMax：keyword/language/source 筛选', async () => {
+test('list MiniMax: keyword/language/source filtering', async () => {
   installFetch([
     {
       url: '/v1/get_voice', method: 'POST',
       body: {
         system_voice: [
-          { voice_id: 'Japanese_CalmLady', voice_name: 'Calm Lady', description: ['清晰温柔'] },
-          { voice_id: 'Japanese_InnocentBoy', voice_name: 'Innocent Boy', description: ['少年感'] },
+          { voice_id: 'Japanese_CalmLady', voice_name: 'Calm Lady', description: ['clear and gentle'] },
+          { voice_id: 'Japanese_InnocentBoy', voice_name: 'Innocent Boy', description: ['youthful'] },
         ],
         voice_cloning: [],
         base_resp: { status_code: 0 },
       },
     },
   ])
-  const byKeyword = await listVendorVoices(minimaxChannel, { keyword: '少年' })
+  const byKeyword = await listVendorVoices(minimaxChannel, { keyword: 'youthful' })
   assert.equal(byKeyword.voices.length, 1)
   assert.equal(byKeyword.voices[0]!.voice_id, 'Japanese_InnocentBoy')
   const byLanguage = await listVendorVoices(minimaxChannel, { language: 'jap' })
@@ -109,7 +109,7 @@ test('list MiniMax：keyword/language/source 筛选', async () => {
   assert.equal(bySource.voices.length, 0)
 })
 
-test('list ElevenLabs：owned（labels）+ shared 合并，同 id owned 优先', async () => {
+test('list ElevenLabs: owned (labels) + shared merged, owned wins for the same id', async () => {
   installFetch([
     {
       url: '/voices',
@@ -161,7 +161,7 @@ test('list ElevenLabs：owned（labels）+ shared 合并，同 id owned 优先',
   assert.equal(shared.deletable, false)
 })
 
-test('delete MiniMax：拒绝系统预置音色', async () => {
+test('delete MiniMax: refuses system preset voices', async () => {
   await assert.rejects(
     async () => {
       installFetch([
@@ -178,18 +178,18 @@ test('delete MiniMax：拒绝系统预置音色', async () => {
       ])
       await deleteVendorVoice(minimaxChannel, 'Japanese_CalmLady')
     },
-    /只读|不能删除/,
+    /read-only|cannot be deleted/,
   )
 })
 
-test('delete MiniMax：自定义音色成功（先 get_voice 校验再 delete）', async () => {
+test('delete MiniMax: custom voice succeeds (get_voice check before delete)', async () => {
   const calls: string[] = []
   installFetch([
     {
       url: '/v1/get_voice', method: 'POST',
       body: {
         system_voice: [],
-        voice_cloning: [{ voice_id: 'voice_abc', voice_name: '定制音色' }],
+        voice_cloning: [{ voice_id: 'voice_abc', voice_name: 'Custom Voice' }],
         base_resp: { status_code: 0 },
       },
     },
@@ -204,7 +204,7 @@ test('delete MiniMax：自定义音色成功（先 get_voice 校验再 delete）
   assert.equal(result.vendor, 'minimax')
 })
 
-test('delete ElevenLabs：删除前校验自有，共享音色拒绝', async () => {
+test('delete ElevenLabs: checks ownership first, refuses shared voices', async () => {
   await assert.rejects(
     async () => {
       installFetch([
@@ -213,11 +213,11 @@ test('delete ElevenLabs：删除前校验自有，共享音色拒绝', async () 
       ])
       await deleteVendorVoice(elevenChannel, 'shared_1')
     },
-    /不是账户自有音色|不能删除/,
+    /not owned by the account|cannot be deleted/,
   )
 })
 
-test('delete ElevenLabs：自有音色删除成功', async () => {
+test('delete ElevenLabs: owned voice deletion succeeds', async () => {
   installFetch([
     { url: '/voices', body: { voices: [{ voice_id: 'own_1' }] } },
     { url: '/voices/own_1', method: 'DELETE', body: { ok: true } },
@@ -227,7 +227,7 @@ test('delete ElevenLabs：自有音色删除成功', async () => {
   assert.equal(result.vendor, 'elevenlabs')
 })
 
-test('list ElevenLabs：官方筛选参数透传 shared-voices query', async () => {
+test('list ElevenLabs: official filter parameters are forwarded to the shared-voices query', async () => {
   const urls: string[] = []
   ;(globalThis as { fetch: unknown }).fetch = async (url: string | URL) => {
     const target = String(url)
@@ -255,7 +255,7 @@ test('list ElevenLabs：官方筛选参数透传 shared-voices query', async () 
   }
 })
 
-test('官方筛选字段本地兜底：owned 音色也按 accent/gender 过滤', async () => {
+test('official filter fallback: owned voices are also filtered by accent/gender', async () => {
   installFetch([
     {
       url: '/voices',
@@ -275,7 +275,7 @@ test('官方筛选字段本地兜底：owned 音色也按 accent/gender 过滤',
   assert.equal(result.voices[0]!.voice_id, 'own_1')
 })
 
-test('list MiniMax：服务端筛选参数以 note 说明（本地兜底过滤）', async () => {
+test('list MiniMax: server-side filter parameters are explained in note (local fallback filtering)', async () => {
   installFetch([
     {
       url: '/v1/get_voice',
@@ -291,17 +291,17 @@ test('list MiniMax：服务端筛选参数以 note 说明（本地兜底过滤�
   assert.ok(result.note?.includes('use_case'))
 })
 
-test('list 排序：可删音色（custom/owned）优先于只读音色', async () => {
+test('list sorting: deletable voices (custom/owned) come before read-only ones', async () => {
   installFetch([
     {
       url: '/v1/get_voice',
       method: 'POST',
       body: {
         system_voice: [
-          { voice_id: 'male-qn-qingse', voice_name: '青涩青年' },
-          { voice_id: 'female-shaonv', voice_name: '少女' },
+          { voice_id: 'male-qn-qingse', voice_name: 'Green Youth' },
+          { voice_id: 'female-shaonv', voice_name: 'Young Girl' },
         ],
-        voice_cloning: [{ voice_id: 'voice_muyao', voice_name: '慕瑶定制' }],
+        voice_cloning: [{ voice_id: 'voice_muyao', voice_name: 'Muyao Custom' }],
         base_resp: { status_code: 0 },
       },
     },
@@ -312,16 +312,16 @@ test('list 排序：可删音色（custom/owned）优先于只读音色', async 
   assert.equal(result.voices[1]!.deletable, false)
 })
 
-test('list limit 生效且 truncated 标记', async () => {
+test('list limit applies and marks truncated', async () => {
   installFetch([
     {
       url: '/v1/get_voice',
       method: 'POST',
       body: {
         system_voice: [
-          { voice_id: 's1', voice_name: '一' },
-          { voice_id: 's2', voice_name: '二' },
-          { voice_id: 's3', voice_name: '三' },
+          { voice_id: 's1', voice_name: 'One' },
+          { voice_id: 's2', voice_name: 'Two' },
+          { voice_id: 's3', voice_name: 'Three' },
         ],
         voice_cloning: [],
         base_resp: { status_code: 0 },
@@ -333,7 +333,7 @@ test('list limit 生效且 truncated 标记', async () => {
   assert.equal(result.truncated, true)
 })
 
-test('ElevenLabs 网关 404：错误信息带官方地址引导', async () => {
+test('ElevenLabs gateway 404: the error message points to the official URL', async () => {
   installFetch([
     {
       url: '/voices',
@@ -352,14 +352,14 @@ test('ElevenLabs 网关 404：错误信息带官方地址引导', async () => {
   )
 })
 
-test('语言筛选：ISO 值匹配 MiniMax 语言前缀标签（zh→Chinese/Mandarin）', async () => {
+test('language filtering: ISO values match MiniMax language prefix labels (zh→Chinese/Mandarin)', async () => {
   installFetch([
     {
       url: '/v1/get_voice',
       method: 'POST',
       body: {
         system_voice: [
-          { voice_id: 'Chinese (Mandarin)_Reliable_Executive', voice_name: '沉稳高管' },
+          { voice_id: 'Chinese (Mandarin)_Reliable_Executive', voice_name: 'Composed Executive' },
           { voice_id: 'Japanese_CalmLady', voice_name: 'Calm Lady' },
         ],
         voice_cloning: [],
@@ -375,21 +375,21 @@ test('语言筛选：ISO 值匹配 MiniMax 语言前缀标签（zh→Chinese/Man
   assert.equal(ja.voices[0]!.voice_id, 'Japanese_CalmLady')
 })
 
-test('不支持的渠道明确报错', async () => {
+test('unsupported channels report a clear error', async () => {
   await assert.rejects(
     () => listVendorVoices({ ...minimaxChannel, preset: 'stability', apiUrl: 'https://stability.example' }),
-    /仅 MiniMax 与 ElevenLabs/,
+    /only MiniMax and ElevenLabs/,
   )
 })
 
-test('listVendorVoicesWithFallback：网关无音色库端点时回退为渠道模型目录', async () => {
+test('listVendorVoicesWithFallback: falls back to the channel model catalog when the gateway has no voice-library endpoints', async () => {
   installFetch([
     { url: '/voices', status: 404, body: { error: { message: 'Invalid URL (GET /v1/voices)' } } },
     { url: '/shared-voices', status: 404, body: { error: { message: 'Invalid URL (GET /v1/shared-voices)' } } },
   ])
   const gatewayChannel = {
     ...elevenChannel,
-    name: 'ElevenLabs（网关）',
+    name: 'ElevenLabs (gateway)',
     models: [
       { alias: 'Rachel', id: 'Rachel' },
       { alias: 'Adam', id: 'Adam' },
@@ -399,13 +399,13 @@ test('listVendorVoicesWithFallback：网关无音色库端点时回退为渠道�
   assert.equal(result.vendor, 'elevenlabs')
   assert.equal(result.voices.length, 2)
   assert.ok(result.voices.every(voice => voice.source === 'configured' && voice.deletable === false))
-  assert.ok(result.note !== undefined && result.note.includes('回退'))
-  // 筛选/keyword 本地仍生效（仅按名称）
+  assert.ok(result.note !== undefined && result.note.includes('Fell back'))
+  // Filtering/keyword still works locally (by name only)
   const filtered = await listVendorVoicesWithFallback(gatewayChannel, { keyword: 'Rachel' })
   assert.equal(filtered.voices.length, 1)
 })
 
-test('list ElevenLabs：labels/descriptive 详细标签原样保留', async () => {
+test('list ElevenLabs: labels/descriptive detail labels are kept verbatim', async () => {
   installFetch([
     {
       url: '/voices',
@@ -438,7 +438,7 @@ test('list ElevenLabs：labels/descriptive 详细标签原样保留', async () =
   assert.equal(voice.labels?.custom_label, 'extra-tag')
   assert.equal(voice.labels?.accent, 'british')
   assert.equal(voice.category, 'animation')
-  // keyword 命中标签（自定义标签也可搜索）
+  // keyword matches labels (custom labels are searchable too)
   const byTag = await listVendorVoices(elevenChannel, { keyword: 'extra-tag' })
   assert.equal(byTag.voices.length, 1)
 })

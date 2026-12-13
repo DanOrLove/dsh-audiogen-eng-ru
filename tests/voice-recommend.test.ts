@@ -1,7 +1,7 @@
 /**
- * voice-recommend 单元测试：纯函数部分（提示构造、JSON 松散解析、
- * voice_id 防幻觉校验）与推荐主流程（注入假 LLM runtime）。
- * 运行：pnpm test（vitest）
+ * voice-recommend unit tests: the pure functions (prompt building, lenient JSON parsing,
+ * voice_id anti-hallucination validation) and the main recommendation flow (with a fake LLM runtime).
+ * Run: pnpm test (vitest)
  */
 import { test } from 'vitest'
 import assert from 'node:assert/strict'
@@ -25,36 +25,36 @@ const candidates: VendorVoiceEntry[] = [
     description: 'Sweet and bright teen voice',
   },
   {
-    provider: 'minimax', voice_id: 'Chinese (Mandarin)_Mature_Woman', name: '沉稳高管', source: 'system',
+    provider: 'minimax', voice_id: 'Chinese (Mandarin)_Mature_Woman', name: 'Composed Executive', source: 'system',
     deletable: false, language: 'Chinese (Mandarin)', description: 'Mature woman, executive',
   },
 ]
 
-test('stripFences 去代码围栏', () => {
+test('stripFences strips code fences', () => {
   assert.equal(stripFences('```json\n{"a":1}\n```'), '{"a":1}')
   assert.equal(stripFences('{"a":1}'), '{"a":1}')
   assert.equal(stripFences(''), '')
 })
 
-test('parseVoiceRecommendations 校验 voice_id 属于候选池并给出 reason', () => {
+test('parseVoiceRecommendations validates that voice_id belongs to the candidate pool and returns a reason', () => {
   const content = JSON.stringify({
     recommendations: [
-      { voice_id: 'aBC12', reason: '清亮少女音，符合' },
-      { voice_id: '50lF5fQMqcxbDQOW6qOs', reason: '英式口音讽刺感' },
+      { voice_id: 'aBC12', reason: 'clear young female voice, fits' },
+      { voice_id: '50lF5fQMqcxbDQOW6qOs', reason: 'British accent with a sarcastic edge' },
     ],
   })
   const result = parseVoiceRecommendations(content, candidates, 5)
   assert.equal(result.length, 2)
   assert.equal(result[0]!.voice_id, 'aBC12')
-  assert.equal(result[0]!.reason, '清亮少女音，符合')
+  assert.equal(result[0]!.reason, 'clear young female voice, fits')
   assert.equal(result[0]!.deletable, true)
 })
 
-test('parseVoiceRecommendations 丢弃编造的 id（防幻觉）', () => {
+test('parseVoiceRecommendations drops invented ids (anti-hallucination)', () => {
   const content = JSON.stringify({
     recommendations: [
       { voice_id: 'aBC12', reason: 'ok' },
-      { voice_id: 'HALLUCINATED_ID', reason: '编造的' },
+      { voice_id: 'HALLUCINATED_ID', reason: 'invented' },
     ],
   })
   const result = parseVoiceRecommendations(content, candidates, 5)
@@ -62,11 +62,11 @@ test('parseVoiceRecommendations 丢弃编造的 id（防幻觉）', () => {
   assert.equal(result[0]!.voice_id, 'aBC12')
 })
 
-test('parseVoiceRecommendations 尊重 top_k 且去重', () => {
+test('parseVoiceRecommendations respects top_k and deduplicates', () => {
   const content = JSON.stringify({
     recommendations: [
       { voice_id: 'aBC12', reason: 'a' },
-      { voice_id: 'aBC12', reason: '重复' },
+      { voice_id: 'aBC12', reason: 'duplicate' },
       { voice_id: '50lF5fQMqcxbDQOW6qOs', reason: 'c' },
     ],
   })
@@ -75,18 +75,18 @@ test('parseVoiceRecommendations 尊重 top_k 且去重', () => {
   assert.equal(result[0]!.voice_id, 'aBC12')
 })
 
-test('parseVoiceRecommendations 容忍围栏与前后噪声', () => {
-  const content = '好的，这是推荐：\n```json\n{"recommendations":[{"voice_id":"50lF5fQMqcxbDQOW6qOs","reason":"英式"}]}\n```'
+test('parseVoiceRecommendations tolerates fences and surrounding noise', () => {
+  const content = 'Sure, here are the recommendations:\n```json\n{"recommendations":[{"voice_id":"50lF5fQMqcxbDQOW6qOs","reason":"British"}]}\n```'
   const result = parseVoiceRecommendations(content, candidates, 5)
   assert.equal(result.length, 1)
   assert.equal(result[0]!.voice_id, '50lF5fQMqcxbDQOW6qOs')
 })
 
-test('parseVoiceRecommendations 支持按 voice_name 匹配（模型返回音色名而非 id）', () => {
+test('parseVoiceRecommendations matches by voice_name (the model returns names instead of ids)', () => {
   const content = JSON.stringify({
     recommendations: [
-      { voice_name: 'Bright Alice', reason: '清亮少女音' },
-      { voice_name: 'Sarcastic Nigel', reason: '英式讽刺' },
+      { voice_name: 'Bright Alice', reason: 'clear young female voice' },
+      { voice_name: 'Sarcastic Nigel', reason: 'British sarcasm' },
     ],
   })
   const result = parseVoiceRecommendations(content, candidates, 5)
@@ -95,27 +95,27 @@ test('parseVoiceRecommendations 支持按 voice_name 匹配（模型返回音色
   assert.equal(result[1]!.voice_id, '50lF5fQMqcxbDQOW6qOs')
 })
 
-test('parseVoiceRecommendations 纯文本兜底：模型只输出音色名列表', () => {
-  const content = '我认为最合适的是 Bright Alice，其次是 Sarcastic Nigel。'
+test('parseVoiceRecommendations plain-text fallback: the model only outputs a list of voice names', () => {
+  const content = 'I think the best fit is Bright Alice, then Sarcastic Nigel.'
   const result = parseVoiceRecommendations(content, candidates, 5)
   assert.equal(result.length, 2)
   assert.equal(result[0]!.voice_id, 'aBC12')
   assert.equal(result[1]!.voice_id, '50lF5fQMqcxbDQOW6qOs')
 })
 
-test('parseVoiceRecommendations 顶级对象/数组形态也能解析', () => {
-  const objectForm = JSON.stringify({ voice_id: 'aBC12', reason: '少女音' })
+test('parseVoiceRecommendations also parses top-level object/array shapes', () => {
+  const objectForm = JSON.stringify({ voice_id: 'aBC12', reason: 'young female voice' })
   assert.equal(parseVoiceRecommendations(objectForm, candidates, 5)[0]!.voice_id, 'aBC12')
   const arrayForm = JSON.stringify([{ voice_id: 'aBC12' }, { voice_id: '50lF5fQMqcxbDQOW6qOs' }])
   assert.equal(parseVoiceRecommendations(arrayForm, candidates, 5).length, 2)
 })
 
-test('parseVoiceRecommendations 对垃圾输入返回空', () => {
+test('parseVoiceRecommendations returns empty for garbage input', () => {
   assert.deepEqual(parseVoiceRecommendations('not json at all and no candidate names', candidates, 5), [])
   assert.deepEqual(parseVoiceRecommendations('{"recommendations": "xx"}', candidates, 5), [])
 })
 
-test('buildRecommendMessages 截断候选到 MAX_CANDIDATES_IN_PROMPT 并附注释', () => {
+test('buildRecommendMessages truncates candidates to MAX_CANDIDATES_IN_PROMPT and notes it', () => {
   const many: VendorVoiceEntry[] = Array.from({ length: 90 }, (_, index) => ({
     provider: 'minimax',
     voice_id: `voice_${index}`,
@@ -124,17 +124,17 @@ test('buildRecommendMessages 截断候选到 MAX_CANDIDATES_IN_PROMPT 并附注�
     deletable: false,
     description: 'x'.repeat(500),
   }))
-  const messages = buildRecommendMessages('清亮少女音', many, 5)
+  const messages = buildRecommendMessages('clear young female voice', many, 5)
   assert.ok(messages.system.includes('voice_id'))
-  assert.ok(messages.user.includes('共 90 条候选'))
-  assert.ok(messages.user.includes('仅展示前 80 条'))
+  assert.ok(messages.user.includes('90 candidates in total'))
+  assert.ok(messages.user.includes('only the first 80'))
   // long description truncated with …
   assert.ok(messages.user.includes('…'))
 })
 
-test('recommendVoices 注入假 LLM runtime 返回校验后的推荐', async () => {
+test('recommendVoices returns validated recommendations with a fake LLM runtime', async () => {
   const stream = async function* () {
-    yield { type: 'text-delta', text: '{"recommendations":[{"voice_id":"aBC12","reason":"少女音"}]}' }
+    yield { type: 'text-delta', text: '{"recommendations":[{"voice_id":"aBC12","reason":"young female voice"}]}' }
     yield { type: 'finish', reason: { kind: 'stop' } }
   }
   const deps = {
@@ -143,13 +143,13 @@ test('recommendVoices 注入假 LLM runtime 返回校验后的推荐', async () 
     },
     llm: () => ({ stream }),
   }
-  const result = await recommendVoices(deps, '清亮甜美的少女音', candidates, 5)
+  const result = await recommendVoices(deps, 'clear, sweet young female voice', candidates, 5)
   assert.equal(result.length, 1)
   assert.equal(result[0]!.voice_id, 'aBC12')
-  assert.equal(result[0]!.reason, '少女音')
+  assert.equal(result[0]!.reason, 'young female voice')
 })
 
-test('recommendVoices 模型返回编造 id 时报错（防幻觉兜底）', async () => {
+test('recommendVoices errors when the model returns invented ids (anti-hallucination fallback)', async () => {
   const stream = async function* () {
     yield { type: 'block-end', block: { type: 'text', text: '{"recommendations":[{"voice_id":"fake","reason":"x"}]}' } }
     yield { type: 'finish', reason: { kind: 'stop' } }
@@ -161,22 +161,22 @@ test('recommendVoices 模型返回编造 id 时报错（防幻觉兜底）', asy
     llm: () => ({ stream }),
   }
   await assert.rejects(
-    () => recommendVoices(deps, '清亮少女音', candidates, 5),
-    (error: Error) => error.message.includes('未能匹配候选池'),
+    () => recommendVoices(deps, 'clear young female voice', candidates, 5),
+    (error: Error) => error.message.includes('did not match the candidate pool'),
   )
 })
 
-test('recommendVoices 空需求/空候选直接报错', async () => {
+test('recommendVoices errors immediately for an empty requirement or empty candidates', async () => {
   await assert.rejects(() => recommendVoices({ settings: { describe: () => [] }, llm: undefined }, '   ', candidates, 5))
   await assert.rejects(
-    () => recommendVoices({ settings: { describe: () => [] }, llm: undefined }, '清亮', [], 5),
-    (error: Error) => error.message.includes('候选音色池为空'),
+    () => recommendVoices({ settings: { describe: () => [] }, llm: undefined }, 'clear', [], 5),
+    (error: Error) => error.message.includes('candidate voice pool is empty'),
   )
 })
 
-// ------------------------------------------------ 推荐记录存储（temp DSH_HOME）
+// ------------------------------------------------ recommendation record storage (temp DSH_HOME)
 
-test('AI 推荐记录：追加 / 列表（新→旧）/ 删除 / 上限', async () => {
+test('AI recommendation records: append / list (newest first) / delete / cap', async () => {
   const { mkdtemp, rm } = await import('node:fs/promises')
   const os = await import('node:os')
   const path = await import('node:path')
@@ -185,23 +185,23 @@ test('AI 推荐记录：追加 / 列表（新→旧）/ 删除 / 上限', async 
   process.env.DSH_HOME = dir
   const mod = await import('../src/voice-recommend.ts')
   try {
-    const base = { channel: 'MiniMax', channel_id: 'minimax-1', vendor: 'minimax', requirement: '清亮少女音', candidate_count: 373, top_k: 5 }
-    await mod.appendVoiceRecommendRecord({ ...base, requirement: '第一次推荐' })
-    await mod.appendVoiceRecommendRecord({ ...base, requirement: '第二次推荐', recommendations: [{ voice_id: 'v1', name: '音色一', source: 'system', deletable: false, reason: '理由' }] })
+    const base = { channel: 'MiniMax', channel_id: 'minimax-1', vendor: 'minimax', requirement: 'clear young female voice', candidate_count: 373, top_k: 5 }
+    await mod.appendVoiceRecommendRecord({ ...base, requirement: 'first recommendation' })
+    await mod.appendVoiceRecommendRecord({ ...base, requirement: 'second recommendation', recommendations: [{ voice_id: 'v1', name: 'Voice One', source: 'system', deletable: false, reason: 'reason' }] })
 
     let entries = await mod.listVoiceRecommendRecords()
     assert.equal(entries.length, 2)
-    // 新记录插在最前
-    assert.equal(entries[0]!.requirement, '第二次推荐')
+    // New records are inserted first
+    assert.equal(entries[0]!.requirement, 'second recommendation')
     assert.equal(entries[0]!.recommendations[0]!.voice_id, 'v1')
     assert.equal(entries[0]!.channel_id, 'minimax-1')
 
     await mod.removeVoiceRecommendRecord(entries[1]!.id)
     entries = await mod.listVoiceRecommendRecords()
     assert.equal(entries.length, 1)
-    assert.equal(entries[0]!.requirement, '第二次推荐')
+    assert.equal(entries[0]!.requirement, 'second recommendation')
 
-    // 删除不存在的 id：幂等
+    // Deleting an unknown id is idempotent
     await mod.removeVoiceRecommendRecord('no-such-id')
     assert.equal((await mod.listVoiceRecommendRecords()).length, 1)
   } finally {

@@ -1,21 +1,21 @@
 /**
- * 角色音色选角（voice casting）：把「角色画像 → 候选音色 → 主音色 + 备用音色」
- * 流水线落到插件里，等价于 standalone 音频工作室里 MiniMax/ElevenLabs 的选角逻辑。
+ * Character voice casting: the pipeline "character profiles → candidate voices → primary + backup voices"
+ * lives in the plugin, equivalent to the MiniMax/ElevenLabs casting logic in the standalone audio studio.
  *
- * 分工（重要）：
- *  - 本模块只做确定性的事：角色画像归一化、硬过滤（gender/age/use_case 严格，
- *    accent 可放松）、投票校验（voice_id 必须属于该角色候选池、备份补齐、
- *    lead/major 主音色不重复）、选定记录持久化。
- *  - 「选谁」的推理/全局权衡由 Agent（DeepSeek Harness 当前模型）完成：
- *    action=cast 拿到每个角色的候选列表后，Agent 在上下文中统一选角，
- *    再把结果交给 action=save_cast 校验落盘。这样既防幻觉（工具校验），
- *    又保留整组阵容的全局视野（Agent 推理）。
+ * Division of labor (important):
+ *  - This module only does deterministic work: profile normalization, hard filtering (gender/age/use_case strict,
+ *    accent relaxable), vote validation (voice_id must belong to the character's candidate pool, backups filled in,
+ *    no duplicate lead/major primary voices) and persisting the selections.
+ *  - The reasoning "who to pick" and the global trade-off is done by the agent (the current DeepSeek Harness model):
+ *    after action=cast returns each character's candidate list, the agent casts globally in-context and hands the
+ *    result to action=save_cast for validation and persistence. That both prevents hallucination (tool validation)
+ *    and keeps the whole-cast global view (agent reasoning).
  *
- * 与 audio_studio_standalone 的对应关系：
- *  - 输入结构  = tts/tools/build_character_adapter_input.py 的角色画像（主字段一致）
- *  - 硬过滤    = elevenlabs/voice-selection/tools/elevenlabs_voice_selection.py
- *                _map_gender / _map_age_filter / _filter_candidates_with_fallback
- *  - 校验      = _validate_voice_selection_plan（成员校验 + 备份补齐 + 复用检查）
+ * Relationship to audio_studio_standalone:
+ *  - input structure = tts/tools/build_character_adapter_input.py character profiles (same main fields)
+ *  - hard filtering  = elevenlabs/voice-selection/tools/elevenlabs_voice_selection.py
+ *                      _map_gender / _map_age_filter / _filter_candidates_with_fallback
+ *  - validation      = _validate_voice_selection_plan (membership + backup filling + reuse checks)
  */
 
 import { mkdir, readFile, writeFile } from 'node:fs/promises'
@@ -27,29 +27,29 @@ import { listVendorVoicesWithFallback, type VendorVoiceEntry } from './voice-man
 
 // ---------------------------------------------------------------- types
 
-/** 输入的角色画像（宽松：中英文都接受，字段可缺省）。 */
+/** Input character profile (lenient: English or CJK labels accepted, fields optional). */
 export interface CharacterProfile {
   character_id: string
   character_name: string
-  /** 原始性别文本（男/女/male/female），由 mapGender 归一化。 */
+  /** Raw gender text (male/female, or CJK labels), normalized by mapGender. */
   gender?: string
-  /** 原始年龄段文本（少年/青年/中年/老年…），由 mapAgeFilter 归一化。 */
+  /** Raw age-stage text (teen/young/middle-aged/old…, or CJK labels), normalized by mapAgeFilter. */
   age_stage?: string[]
-  /** explicit | appearance_inferred | unknown —— 决定年龄字段的可信度优先级。 */
+  /** explicit | appearance_inferred | unknown — decides the trust priority of the age fields. */
   age_stage_source?: string
   voice_traits?: string[]
   personality_traits?: string[]
   appearance?: string[]
-  /** 样例台词（voice_design 的 preview_text 来源），最多保留 3 句。 */
+  /** Sample lines (the source of voice_design preview_text); at most 3 are kept. */
   sample_lines?: Array<{ text: string; emotion_hint?: string }>
   dialogue_count?: number
-  /** lead | major | supporting；缺省由 dialogue_count 推导（≥200 lead，≥50 major）。 */
+  /** lead | major | supporting; derived from dialogue_count when absent (≥200 lead, ≥50 major). */
   importance_tier?: string
   language?: string
   use_case?: string
 }
 
-/** 给 Agent 的角色视图（slim：仅保留选角需要的字段，类型与工具输出 schema 对齐）。 */
+/** Character view handed to the agent (slim: only casting fields, typed to match the tool output schema). */
 export interface CastCharacterSlim {
   character_id: string
   character_name: string
@@ -66,7 +66,7 @@ export interface CastCharacterSlim {
   use_case?: string
 }
 
-/** 给 Agent 用的角色候选视图（slim，含映射后的过滤条件）。 */
+/** Per-character candidate view for the agent (slim, including the mapped filters). */
 export interface CastCharacterView {
   character: CastCharacterSlim
   mapped_filters: {
@@ -83,7 +83,7 @@ export interface CastCharacterView {
   note?: string
 }
 
-/** 候选音色的 slim 视图（图片/长描述压缩，保证模型上下文可读）。 */
+/** Slim view of a candidate voice (images/long descriptions compressed to keep the model context readable). */
 export interface SlimVoice {
   voice_id: string
   name: string
@@ -96,15 +96,15 @@ export interface SlimVoice {
   age?: string
   use_case?: string
   category?: string
-  /** 厂商返回的完整标签（ElevenLabs labels 原样保留）。 */
+  /** Full labels returned by the vendor (ElevenLabs labels kept verbatim). */
   labels?: Record<string, string>
-  /** ElevenLabs descriptive 标签（如 serious / calm / whispery）。 */
+  /** ElevenLabs descriptive labels (e.g. serious / calm / whispery). */
   descriptive?: string
   description?: string
   preview_url?: string
 }
 
-/** action=save_cast 的输入：Agent 选角结果（voice_id / backup_voice_ids / reason）。 */
+/** action=save_cast input: the agent casting result (voice_id / backup_voice_ids / reason). */
 export interface CastSelectionInput {
   character_id: string
   character_name?: string
@@ -113,7 +113,7 @@ export interface CastSelectionInput {
   reason?: string
 }
 
-/** 校验 + 落盘后的选定记录。 */
+/** A selection record after validation and persistence. */
 export interface CastSelectionRecord {
   character_id: string
   character_name: string
@@ -123,7 +123,7 @@ export interface CastSelectionRecord {
   reason: string
   dialogue_count: number
   importance_tier: string
-  /** ok | fixed（备份自动补齐/修正） | tool_fallback（主音色不合法，工具兜底）。 */
+  /** ok | fixed (backups auto-filled/corrected) | tool_fallback (invalid primary voice, tool fell back). */
   selection_status: string
   issues: string[]
   selected_at: string
@@ -146,8 +146,8 @@ const BACKUP_LIMIT = 2
 const LEAD_DIALOGUE_COUNT = 200
 const MAJOR_DIALOGUE_COUNT = 50
 
-/** 性状拆分：与 standalone 的 TRAIT_SPLIT_RE 一致。 */
-const TRAIT_SPLIT_RE = /[；;、,，/|]+/
+/** Trait splitting: same as the standalone TRAIT_SPLIT_RE. */
+const TRAIT_SPLIT_RE = /[;\uFF1B\u3001,\uFF0C/|]+/
 
 // ------------------------------------------------------------- primitive
 
@@ -191,7 +191,7 @@ function asNumber(value: unknown): number | undefined {
   return Number.isFinite(parsed) ? parsed : undefined
 }
 
-/** 从角色名生成稳定的 character_id（缺省时自动补，与上游 char_u<hex> 风格一致）。 */
+/** Derive a stable character_id from the character name (auto-filled when absent, matching the upstream char_u<hex> style). */
 function slugifyCharacterId(characterName: string, fallback: string): string {
   let slug = ''
   for (const char of characterName.toLowerCase()) {
@@ -213,14 +213,14 @@ function importanceTier(dialogueCount: number, explicit?: string): string {
 
 // ---------------------------------------------------------------- profile
 
-/** 接受 JSON 数组 / 单个对象 / {characters: [...]} / JSON 字符串 → 角色剖面。 */
+/** Accepts a JSON array / a single object / {characters: [...]} / a JSON string → character profiles. */
 export function parseCharacterProfiles(input: unknown): CharacterProfile[] {
   let value = input
   if (typeof value === 'string') {
     const text = value.trim()
     if (text === '') {
       throw new AudioGenError(
-        'characters 不能为空：请传入角色画像 JSON（数组或单个对象）或 JSON 字符串',
+        'characters must not be empty: pass character-profile JSON (an array or a single object) or a JSON string',
         'cast-characters-empty',
       )
     }
@@ -228,10 +228,10 @@ export function parseCharacterProfiles(input: unknown): CharacterProfile[] {
       value = JSON.parse(text)
     } catch {
       throw new AudioGenError(
-        'characters 无法解析为 JSON：请先把角色信息整理成类似 '
-        + '[{"character_id": "char_xxx", "character_name": "名字", "gender": "女性", '
-        + '"age_stage": "少女", "voice_traits": ["清亮"], "personality_traits": ["活泼"], '
-        + '"appearance": ["…"], "dialogue_count": 12}] 的结构再调用',
+        'characters could not be parsed as JSON: first shape the character info like '
+        + '[{"character_id": "char_xxx", "character_name": "name", "gender": "female", '
+        + '"age_stage": "young", "voice_traits": ["clear"], "personality_traits": ["lively"], '
+        + '"appearance": ["..."], "dialogue_count": 12}] and call again',
         'cast-characters-parse-failed',
       )
     }
@@ -246,7 +246,7 @@ export function parseCharacterProfiles(input: unknown): CharacterProfile[] {
     else list = [value]
   } else {
     throw new AudioGenError(
-      'characters 必须是 JSON 数组、单个对象或 JSON 字符串',
+      'characters must be a JSON array, a single object, or a JSON string',
       'cast-characters-invalid',
     )
   }
@@ -255,12 +255,12 @@ export function parseCharacterProfiles(input: unknown): CharacterProfile[] {
   const missingNames: string[] = []
   list.forEach((item, index) => {
     if (!isRecord(item)) {
-      missingNames.push(`characters[${index}] 不是对象`)
+      missingNames.push(`characters[${index}] is not an object`)
       return
     }
     const characterName = asString(item.character_name) || asString(item.name)
     if (characterName === '') {
-      missingNames.push(`characters[${index}] 缺少 character_name`)
+      missingNames.push(`characters[${index}] is missing character_name`)
       return
     }
     const characterId = asString(item.character_id) || slugifyCharacterId(characterName, `r${index}`)
@@ -300,45 +300,45 @@ export function parseCharacterProfiles(input: unknown): CharacterProfile[] {
 
   if (missingNames.length > 0) {
     throw new AudioGenError(
-      `characters 数据不完整：${missingNames.slice(0, 5).join('；')}（请为每个角色提供 character_name）`,
+      `characters data is incomplete: ${missingNames.slice(0, 5).join('; ')} (provide character_name for every character)`,
       'cast-character-missing-name',
     )
   }
   if (profiles.length === 0) {
-    throw new AudioGenError('characters 为空：请传入至少一个角色画像', 'cast-characters-empty')
+    throw new AudioGenError('characters is empty: pass at least one character profile', 'cast-characters-empty')
   }
   return profiles
 }
 
 // ------------------------------------------------------------- mapping
 
-/** 性别归一：女/female → female；男/male → male；其余 undefined（不过滤）。 */
+/** Gender normalization: female → female; male → male (CJK labels are also accepted, written as escapes); otherwise undefined (no filtering). */
 export function mapGender(text: string | undefined): string | undefined {
   const value = (text ?? '').toLowerCase()
   if (value === '') return undefined
-  // 注意顺序：'female' 含 'male' 子串，先判女。
-  if (value.includes('女') || value.includes('female')) return 'female'
-  if (value.includes('男') || value.includes('male')) return 'male'
+  // Note the order: 'female' contains the substring 'male', so check female first.
+  if (value.includes('\u5973') || value.includes('female')) return 'female'
+  if (value.includes('\u7537') || value.includes('male')) return 'male'
   return undefined
 }
 
-/** 年龄段归一：老/老年→old；中年→middle_aged；少年/少女/青年/成年→young。 */
+/** Age-band normalization: old/elderly → old; middle-aged → middle_aged; teen/young → young (CJK labels also accepted, written as escapes). */
 export function mapAgeFilter(ageStages: string[] | undefined): string[] {
   const text = (ageStages ?? []).join(' ')
   if (text.trim() === '') return []
-  if (text.includes('老') || text.includes('老年')) return ['old']
-  if (text.includes('中年') || text.includes('middle')) return ['middle_aged']
-  if (text.includes('少年') || text.includes('少女') || text.includes('少男')
-    || text.includes('儿童') || text.includes('幼年') || text.includes('teen')
+  if (text.includes('\u8001')) return ['old']
+  if (text.includes('\u4e2d\u5e74') || text.includes('middle')) return ['middle_aged']
+  if (text.includes('\u5c11\u5e74') || text.includes('\u5c11\u5973') || text.includes('\u5c11\u7537')
+    || text.includes('\u513f\u7ae5') || text.includes('\u5e7c\u5e74') || text.includes('teen')
     || text.includes('child') || text.includes('young')) return ['young']
-  if (text.includes('青年') || text.includes('年轻') || text.includes('成年')
+  if (text.includes('\u9752\u5e74') || text.includes('\u5e74\u8f7b') || text.includes('\u6210\u5e74')
     || text.includes('youth') || text.includes('adult')) return ['young']
   return []
 }
 
 // ------------------------------------------------------------- filter
 
-/** 一个角色对候选池的硬过滤（gender/age/use_case 严格，accent 可放松）。 */
+/** Hard filtering of the candidate pool for one character (gender/age/use_case strict, accent relaxable). */
 export function filterCandidatesWithFallback(
   pool: VendorVoiceEntry[],
   options: {
@@ -377,9 +377,9 @@ export function filterCandidatesWithFallback(
   }
   const relaxed = pool.filter(voice => matches(voice, false))
   if (relaxed.length > 0) {
-    return { candidates: relaxed, relaxedAccent: true, notes: `candidate_filter=${appliedText}；accent 已放松` }
+    return { candidates: relaxed, relaxedAccent: true, notes: `candidate_filter=${appliedText}; accent relaxed` }
   }
-  return { candidates: [], relaxedAccent: false, notes: 'candidate_filter=empty；严格过滤后无候选（可放宽 use_case 或换渠道）' }
+  return { candidates: [], relaxedAccent: false, notes: 'candidate_filter=empty; no candidates after strict filtering (relax use_case or switch channel)' }
 }
 
 function languageMatchesEntry(voice: VendorVoiceEntry, needle: string): boolean {
@@ -433,11 +433,11 @@ function toSlimVoice(voice: VendorVoiceEntry): SlimVoice {
 // ------------------------------------------------------------ fetch pool
 
 export interface VoiceCastOptions {
-  /** 角色语言（ISO 或 MiniMax 前缀）；ElevenLabs 候选池按此本地过滤。 */
+  /** Character language (ISO or a MiniMax prefix); the ElevenLabs candidate pool is filtered locally by it. */
   language?: string
-  /** 硬过滤用途（ElevenLabs characters_animation 等）；传 '' 表示不限制。 */
+  /** Hard-filter use case (e.g. ElevenLabs characters_animation); pass '' for no restriction. */
   use_case?: string
-  /** accent 为偏好：严格候选为空时自动放松，不参与硬过滤。 */
+  /** accent is a preference: automatically relaxed when the strict pool is empty, never part of hard filtering. */
   accent?: string
 }
 
@@ -446,13 +446,13 @@ async function fetchPool(channel: AudioChannel, options: VoiceCastOptions): Prom
   pool: VendorVoiceEntry[]
   note?: string
 }> {
-  if (channel.apiUrl.trim() === '') throw new AudioGenError('渠道未配置 API 地址', 'audio-api-not-configured')
-  if (channel.apiKey.trim() === '') throw new AudioGenError('渠道未配置 API 密钥', 'audio-api-not-configured')
+  if (channel.apiUrl.trim() === '') throw new AudioGenError('Channel has no API URL configured', 'audio-api-not-configured')
+  if (channel.apiKey.trim() === '') throw new AudioGenError('Channel has no API key configured', 'audio-api-not-configured')
   const useCase = options.use_case !== undefined && options.use_case !== '' ? options.use_case : undefined
   const result = await listVendorVoicesWithFallback(channel, {
     limit: 500,
     ...(options.language !== undefined && options.language !== '' ? { language: options.language } : {}),
-    // accent 不预筛：本地按角色分别「严格 → 放松」处理，才能保留可放松的池子。
+    // accent is not pre-filtered: it is handled per character locally (strict → relaxed) so the relaxable pool is kept.
     ...(useCase === undefined ? {} : { serverFilters: { use_case: useCase } }),
   })
   return { vendor: result.vendor, pool: result.voices, ...(result.note === undefined ? {} : { note: result.note }) }
@@ -460,7 +460,7 @@ async function fetchPool(channel: AudioChannel, options: VoiceCastOptions): Prom
 
 // ---------------------------------------------------------------- prepare
 
-/** action=cast：角色画像 → 每个角色的硬过滤候选列表（不选角色，不调 LLM）。 */
+/** action=cast: character profiles → each character's hard-filtered candidate list (no casting, no LLM call). */
 export async function prepareVoiceCast(
   channel: AudioChannel,
   profiles: CharacterProfile[],
@@ -476,9 +476,9 @@ export async function prepareVoiceCast(
   note?: string
 }> {
   const { vendor, pool, note } = await fetchPool(channel, options)
-  // MiniMax 音色没有性别/年龄/用途元数据（system voice_id 只有语言前缀），
-  // 不能按元数据硬过滤；ElevenLabs 则严格按元数据排除（与 standalone 行为一致）。
-  // 网关渠道兜底池（source=configured）同样无元数据：一律跳过过滤。
+  // MiniMax voices carry no gender/age/use_case metadata (system voice_ids only have a language prefix),
+  // so they cannot be hard-filtered by metadata; ElevenLabs excludes strictly by metadata (same as standalone).
+  // The gateway fallback pool (source=configured) likewise has no metadata: filtering is skipped entirely.
   const fallbackPool = pool.some(entry => entry.source === 'configured')
   const hasMetadata = vendor !== 'minimax' && !fallbackPool
   const views: CastCharacterView[] = []
@@ -506,7 +506,7 @@ export async function prepareVoiceCast(
       ...(accent === undefined || accent === '' ? {} : { accent }),
       ...(useCase === undefined || useCase === '' ? {} : { use_case: useCase }),
       ...(language === undefined || language === '' ? {} : { language }),
-      notes: `age_stage=${(profile.age_stage ?? []).join('/') || 'unknown'}; ${filtered.notes}${vendor === 'minimax' ? '；MiniMax 音色无性别/年龄/用途元数据，实际仅按语言与名称/描述筛选' : ''}`,
+      notes: `age_stage=${(profile.age_stage ?? []).join('/') || 'unknown'}; ${filtered.notes}${vendor === 'minimax' ? '; MiniMax voices have no gender/age/use_case metadata, so filtering is effectively by language and name/description' : ''}`,
     }
 
     const slim: CastCharacterSlim = {
@@ -549,7 +549,7 @@ export async function prepareVoiceCast(
 
 // ---------------------------------------------------------------- save
 
-/** action=save_cast：Agent 选角结果 → 校验 + 补齐 + 落盘（选定记录）。 */
+/** action=save_cast: agent casting result → validate + fill in + persist (selection records). */
 export async function saveVoiceCast(
   channel: AudioChannel,
   profiles: CharacterProfile[],
@@ -637,7 +637,7 @@ export async function saveVoiceCast(
     sawReuse.set(primary, [...(sawReuse.get(primary) ?? []), { character_id: characterId, character_name: characterName, tier }])
   }
 
-  // lead/major 主音色复用检查：仅记录警告，由 Agent 在下一轮修正。
+  // Lead/major primary-voice reuse check: record a warning only; the agent fixes it in the next round.
   for (const [voiceId, users] of sawReuse) {
     const important = users.filter(user => user.tier === 'lead' || user.tier === 'major')
     if (important.length > 1) {
@@ -646,7 +646,7 @@ export async function saveVoiceCast(
           character_id: user.character_id,
           character_name: user.character_name,
           issue: 'primary_voice_reused',
-          detail: `主音色 ${voiceId} 被 ${important.map(item => item.character_name).join('、')} 复用；lead/major 角色应尽量使用不同主音色`,
+          detail: `Primary voice ${voiceId} is reused by ${important.map(item => item.character_name).join(', ')}; lead/major characters should use different primary voices`,
         })
       }
     }
@@ -681,12 +681,12 @@ async function loadCastSelections(): Promise<CastSelectionsStore> {
       return payload as CastSelectionsStore
     }
   } catch {
-    // 文件不存在或损坏时重建。
+    // Rebuild when the file is missing or corrupt.
   }
   return { version: 1, updatedAt: new Date().toISOString(), channels: {} }
 }
 
-/** 按渠道合并选定记录（同 character_id 覆盖），写回本地 JSON。 */
+/** Merge selection records per channel (same character_id overwrites) and write them back to the local JSON. */
 export async function writeCastSelections(
   channel: AudioChannel,
   records: CastSelectionRecord[],
@@ -705,7 +705,7 @@ export async function writeCastSelections(
   return file
 }
 
-/** 读取某渠道已保存的选定记录（character_id → 记录）。 */
+/** Read the selection records already stored for a channel (character_id → record). */
 export async function readStoredCastSelections(channelId: string): Promise<Record<string, CastSelectionRecord>> {
   const store = await loadCastSelections()
   return store.channels[channelId]?.entries ?? {}

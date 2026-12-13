@@ -1,64 +1,64 @@
 ---
 name: dsh-audiogen-voice-cast
-description: 角色音色选角（casting）——把角色画像（JSON 或文本）交给 DSH AI 音频插件，manage_audio_voices 的 action=cast 做确定性硬过滤（性别/年龄/用途严格、accent 可放松）得到每个角色的候选音色池，Agent 在上下文中全局权衡主音色（lead/major 不复用）+ 备用音色，再用 action=save_cast 校验落盘并生成 TTS。当用户提到「为角色选音色 / 角色配音 / 给每个角色分配声音 / 选角 / 角色音色表 / 给小说或游戏角色挑声线」时触发。
-whenToUse: 用户有一批角色（小说/游戏/剧本），需要用 MiniMax 或 ElevenLabs 音色为每个角色分配主音色（可带备用音色），且输入可能是结构化 JSON 或自然语言文本；或想把选角结果保存下来再逐角色生成 TTS 时。
+description: Character voice casting — hand character profiles (JSON or text) to the DSH AI audio plugin; manage_audio_voices action=cast applies deterministic hard filters (gender/age/use_case strict, accent relaxable) to produce each character's candidate voice pool, the agent weighs primary voices globally in context (no lead/major reuse) plus backup voices, then action=save_cast validates and persists the plan and TTS is generated. Triggered when the user mentions "cast voices for characters / character dubbing / assign a voice to each character / casting / character voice sheet / pick voices for novel or game characters".
+whenToUse: When the user has a set of characters (novel/game/script) and needs to assign a primary voice (optionally with backups) to each one using MiniMax or ElevenLabs voices, and the input may be structured JSON or natural-language text; or when the casting result should be saved and then used to generate TTS per character.
 ---
 
-# 角色音色选角（dsh-audiogen voice cast）
+# Character voice casting (dsh-audiogen voice cast)
 
-选角 = **角色画像 → 确定性硬过滤（工具）→ 全局权衡（Agent 推理）→ 校验落盘（工具）→ TTS 生成**。
-工具不做「选谁」的推理（那是本 Agent 的工作，保持整组阵容的全局视野）；工具只做可校验的过滤与防幻觉校验。
+Casting = **character profiles → deterministic hard filtering (tool) → global trade-off (agent reasoning) → validate & persist (tool) → TTS generation**.
+The tool does not reason about "who to pick" (that is this agent's job, keeping the whole-cast global view); it only does verifiable filtering and anti-hallucination validation.
 
-## 第一步：整理输入（JSON 或文本都行，但工具只接受 JSON 结构）
+## Step 1: shape the input (JSON or text, but the tool only accepts JSON structures)
 
-`manage_audio_voices` 的 `characters` 参数接受：JSON 数组 / 单个对象 / JSON 字符串。
-如果用户给的是自然语言文本（如「男主慕声，少年，声音低沉阴郁；女主慕瑶，青年，清冷……」），
-**先把它整理成下面的结构**再调用：
+The `characters` parameter of `manage_audio_voices` accepts: a JSON array / a single object / a JSON string.
+If the user gives natural-language text (e.g. "male lead Musheng, teen, low gloomy voice; female lead Muyao, young, cool and aloof…"),
+**first convert it into the structure below** and then call:
 
 ```json
 {
   "action": "cast",
   "channel": "MiniMax",
-  "language": "zh",
+  "language": "en",
   "characters": [
     {
       "character_id": "char_musheng",
-      "character_name": "慕声",
-      "gender": "男性",
-      "age_stage": "少年",
-      "voice_traits": ["声音低沉轻柔", "冷淡"],
-      "personality_traits": ["阴郁", "狠厉", "占有欲强"],
-      "appearance": ["少年；高马尾；黑发微卷；身形单薄"],
-      "sample_lines": [{"text": "……", "emotion_hint": "冷淡"}],
+      "character_name": "Musheng",
+      "gender": "male",
+      "age_stage": "teen",
+      "voice_traits": ["low and gentle", "cold"],
+      "personality_traits": ["gloomy", "ruthless", "possessive"],
+      "appearance": ["teen; high ponytail; slightly curly black hair; slim build"],
+      "sample_lines": [{"text": "...", "emotion_hint": "cold"}],
       "dialogue_count": 300
     },
     {
       "character_id": "char_muyao",
-      "character_name": "慕瑶",
-      "gender": "女性",
-      "age_stage": "青年",
-      "voice_traits": ["清冽动听", "清冷"],
-      "personality_traits": ["清冷", "孤傲", "坚强"],
+      "character_name": "Muyao",
+      "gender": "female",
+      "age_stage": "young",
+      "voice_traits": ["clear and pleasant", "cool"],
+      "personality_traits": ["cool", "proud", "strong"],
       "dialogue_count": 120
     }
   ]
 }
 ```
 
-字段说明：
+Field reference:
 
-| 字段 | 必填 | 说明 |
+| Field | Required | Notes |
 |---|---|---|
-| `character_id` | 否 | 缺省按角色名自动生成（`char_<slug>`） |
-| `character_name` | 是 | 角色名（缺失会报 `cast-character-missing-name`） |
-| `gender` | 否 | 男/女、male/female（自动归一） |
-| `age_stage` | 否 | 少年/青年/中年/老年 或数组；可加 `age_stage_source`（explicit/appearance_inferred/unknown）表示年龄字段可信度 |
-| `voice_traits` / `personality_traits` / `appearance` | 否 | 字符串或数组，自动按 `；;、,，/|` 拆分去重 |
-| `sample_lines` | 否 | 样例台词（voice_design 的 preview_text 来源，最多 3 句） |
-| `dialogue_count` | 否 | 台词量：≥200 → lead，≥50 → major，其余 supporting（决定「主音色不复用」的约束） |
-| `language` / `use_case` | 否 | 语言（如 zh/en）与用途（如 characters_animation）；也可在工具顶层传 |
+| `character_id` | No | Auto-generated from the character name when absent (`char_<slug>`) |
+| `character_name` | Yes | Character name (missing → `cast-character-missing-name`) |
+| `gender` | No | male/female (CJK labels are also accepted and normalized) |
+| `age_stage` | No | teen/young/middle-aged/old (CJK labels accepted) or an array; an optional `age_stage_source` (explicit/appearance_inferred/unknown) records how trustworthy the age fields are |
+| `voice_traits` / `personality_traits` / `appearance` | No | String or array; split and deduplicated on semicolons, commas, slashes and pipes (including their CJK punctuation variants) |
+| `sample_lines` | No | Sample lines (the source of voice_design preview_text; at most 3) |
+| `dialogue_count` | No | Amount of dialogue: ≥200 → lead, ≥50 → major, otherwise supporting (drives the "no primary reuse" constraint) |
+| `language` / `use_case` | No | Language (e.g. zh/en) and use case (e.g. characters_animation); can also be passed at the tool top level |
 
-## 第二步：action=cast 拿每角色的候选池（工具做确定性硬过滤）
+## Step 2: action=cast to get each character's candidate pool (the tool applies the deterministic hard filters)
 
 ```json
 {
@@ -67,85 +67,85 @@ whenToUse: 用户有一批角色（小说/游戏/剧本），需要用 MiniMax �
   "language": "en",
   "use_case": "characters_animation",
   "accent": "british",
-  "characters": [……]
+  "characters": ["..."]
 }
 ```
 
-返回每个角色的 `character`（含 `importance_tier`）、`mapped_filters`（映射后的过滤条件 + notes）与
-`candidate_voices`（每条含 voice_id/name/source/gender/age/accent/use_case/description/preview_url）。
+Returns each character's `character` (with `importance_tier`), `mapped_filters` (mapped filter conditions + notes) and
+`candidate_voices` (each with voice_id/name/source/gender/age/accent/use_case/description/preview_url).
 
-**过滤规则（与音频工作室项目一致）**：
+**Filter rules (same as the audio studio project)**:
 
-- `gender`：男→male / 女→female；映射出来后是**硬过滤**，绝不放松。
-- `age`：少年/少女/青年/成年→young；中年→middle_aged；老年→old；**硬过滤**。
-- `use_case`：**硬过滤**（ElevenLabs 默认 `characters_animation`；传 `""` 关闭）。
-- `accent`：**只是偏好**——严格候选为空时才放松（重新从全池过滤）。
-- MiniMax 系统/自建音色没有性别/年龄/用途元数据：候选池按语言（voice_id 前缀）本地过滤，
-  排名完全靠名称/描述，需要 Agent 结合声音描述判断。
-- 候选最多 60 条/角色，超限自动截断并在 `note` 标注。
+- `gender`: male → male / female → female; once mapped this is a **hard filter** and is never relaxed.
+- `age`: teen/young/adult → young; middle-aged → middle_aged; old → old; **hard filter**.
+- `use_case`: **hard filter** (ElevenLabs defaults to `characters_animation`; pass `""` to disable).
+- `accent`: **a preference only** — relaxed only when the strict pool is empty (re-filtering the whole pool).
+- MiniMax system/custom voices carry no gender/age/use_case metadata: the pool is filtered locally by language (voice_id prefix),
+  and ranking relies entirely on name/description, so the agent must judge from the voice descriptions.
+- At most 60 candidates per character; excess is truncated and marked in `note`.
 
-## 第三步：全局选角（Agent 推理，这是 LLM 的活）
+## Step 3: global casting (agent reasoning — this is the LLM's job)
 
-拿到每角色候选池后，在上下文里统一权衡（不要逐角色独立选）：
+Once every character has its candidate pool, weigh them together in context (do not pick per character in isolation):
 
-1. 先看 `voice_traits`（声线质感），用 `personality_traits` 修正气质（清冷/温润/阴郁/活泼/胆怯/威严）。
-2. 用 `gender` + `age_stage` 排除明显不合的候选（注意 `age_stage_source`：explicit 时年龄是唯一依据，
-   appearance 里的年龄词只能作辅助）。
-3. 主音色要能承担长台词：清晰度、稳定音量、中性/紧张/温柔/愤怒都要可行；
-   很强"效果音"质感的只适合备用槽，除非那正是角色日常说话身份。
-4. **lead / major 角色主音色不得复用**；supporting 只有无替代候选时才可复用并在 reason 说明。
-5. 每个角色主音色 + 最多 2 个备用（`backup_voice_ids`）；`reason` 简短中文理由。
+1. Start from `voice_traits` (timbre texture) and adjust character using `personality_traits` (cool/warm/gloomy/lively/timid/authoritative).
+2. Use `gender` + `age_stage` to rule out clearly unsuitable candidates (note `age_stage_source`: with explicit the age is the only basis,
+   age words in appearance are auxiliary only).
+3. The primary voice must carry long dialogue: clarity, stable volume, and workable neutral/tense/gentle/angry deliveries;
+   strongly "effect-like" voices fit backup slots only, unless that is exactly the character's everyday speaking identity.
+4. **Lead / major primary voices must not be reused**; supporting voices may reuse one only when no alternative exists, and the reason must say so.
+5. One primary voice per character + at most 2 backups (`backup_voice_ids`); `reason` is a short explanation.
 
-## 第四步：action=save_cast 校验落盘
+## Step 4: action=save_cast to validate and persist
 
 ```json
 {
   "action": "save_cast",
   "channel": "ElevenLabs",
-  "characters": [……同 cast……],
+  "characters": ["... same as cast ..."],
   "selections": [
-    {"character_id": "char_musheng", "voice_id": "bjoUrk7s2fY9cu2u67KF", "backup_voice_ids": ["q1h5HGdnfVxp4TXTJRNN"], "reason": "低沉阴郁的少年音…"}
+    {"character_id": "char_musheng", "voice_id": "bjoUrk7s2fY9cu2u67KF", "backup_voice_ids": ["q1h5HGdnfVxp4TXTJRNN"], "reason": "low, gloomy teen voice..."}
   ]
 }
 ```
 
-工具会：
-- 重新按相同规则算候选池，校验 `voice_id` 属于该角色候选（**编造/过期 id 会被兜底并标记 `tool_fallback`**）;
-- 自动补齐 `backup_voice_ids`（最多 2 个，不重复、不等于主音色）；
-- 检查 lead/major 主音色复用（`issues` 里给 `primary_voice_reused` 警告，需你下一轮修正后重存）；
-- 持久化到 `~/.dsh/dsh-audiogen/cast-selections.json`（按渠道 + character_id 覆盖保存）。
+The tool will:
+- recompute the candidate pool with the same rules and validate that `voice_id` belongs to that character's candidates (**invented/stale ids fall back and are marked `tool_fallback`**);
+- auto-fill `backup_voice_ids` (at most 2, not duplicated and not equal to the primary voice);
+- check lead/major primary-voice reuse (`primary_voice_reused` warnings in `issues`; fix them and save again);
+- persist to `~/.dsh/dsh-audiogen/cast-selections.json` (overwriting per channel + character_id).
 
-返回 `selections`（含 `selection_status`/`issues`）与 `issues`；有 `primary_voice_reused` 时修一下再存。
+Returns `selections` (with `selection_status`/`issues`) and `issues`; when `primary_voice_reused` appears, adjust and save again.
 
-## 第五步：按选定音色生成 TTS
-
-```json
-{"mode": "tts", "channel": "ElevenLabs", "voice": "<voice_id>", "prompt": "对白文本"}
-```
-
-- MiniMax 的 `voice` 必须是官方 voice_id（如 `Chinese (Mandarin)_Gentleman` 或 `voice_xxx`）。
-- 若字符没有合适现成音色，先用 **voice_design 创作专属音色**（见 dsh-audiogen-voice-design 技能）：
+## Step 5: generate TTS with the chosen voices
 
 ```json
-{"mode": "voice_design", "prompt": "一位清冷孤傲却带柔情的青年女声，音色清冽，气质疏离……", "preview_text": "从 sample_lines 里选一句，或写一句自然对白"}
+{"mode": "tts", "channel": "ElevenLabs", "voice": "<voice_id>", "prompt": "dialogue text"}
 ```
 
-  生成的 `voiceId` 可直接作为该角色的主音色 `voice_id` 写入 save_cast。
+- MiniMax `voice` must be an official voice_id (e.g. `Chinese (Mandarin)_Gentleman` or `voice_xxx`).
+- If a character has no suitable existing voice, first create a dedicated one with **voice_design** (see the dsh-audiogen-voice-design skill):
 
-## 常见错误
+```json
+{"mode": "voice_design", "prompt": "A cool, proud young female voice with a tender edge: clear timbre, distant manner...", "preview_text": "Pick a line from sample_lines, or write one natural line of dialogue"}
+```
 
-- `cast-characters-parse-failed`：characters 不是合法 JSON → 先整理成数组/对象再调用。
-- `cast-character-missing-name`：某个角色缺 `character_name`。
-- `cast-selections-required`：save_cast 忘了传 `selections`。
-- `character_count=0` 或显示候选为空：检查语言/use_case 太严（use_case 传 `""` 再试），或渠道网关不支持音色库。
-- `channel-choice-required`：多渠道未指定 → 显式传 `channel`（如 "ElevenLabs"）。
-- 候选池只有 shared/system（只读）没关系：cast 只需要 voice_id，生成时照常可用。
-- 网关渠道无音色库端点时：cast 候选池会回退为该渠道配置的音色目录（`source=渠道模型`，无性别/年龄
-  元数据），此时硬过滤不适用，只能按名称/描述判断；需要完整候选池请配置官方 API 地址的渠道。
+  The generated `voiceId` can be written directly into save_cast as that character's primary `voice_id`.
 
-## 与推荐的区别
+## Common errors
 
-- `action=recommend`：一句需求文本（如「17岁清亮甜美少女音」）→ 插件 LLM 给 top-k，
-  适合**单个声线的快速推荐**（无角色结构）。
-- `action=cast` + `save_cast`：**整组角色** → 工具硬过滤 + Agent 全局选角 + 校验落盘，
-  适合**小说/游戏配音的正式选角**（JSON 或文本角色清单）。
+- `cast-characters-parse-failed`: characters is not valid JSON → shape it into an array/object first.
+- `cast-character-missing-name`: a character is missing `character_name`.
+- `cast-selections-required`: save_cast was called without `selections`.
+- `character_count=0` or empty candidates: the language/use_case filters are too strict (try `use_case=""`), or the channel gateway does not support the voice library.
+- `channel-choice-required`: several channels and none specified → pass `channel` explicitly (e.g. "ElevenLabs").
+- A pool of only shared/system (read-only) voices is fine: cast only needs voice_id, and generation works as usual.
+- When a gateway channel has no voice-library endpoints: the cast pool falls back to the channel's configured voice catalog (`source=channel model`,
+  no gender/age metadata), so hard filtering does not apply and only names/descriptions can be judged; configure a channel with the official API URL for the full pool.
+
+## How this differs from recommendation
+
+- `action=recommend`: one requirement text (e.g. "clear, sweet 17-year-old female voice") → the plugin LLM returns top-k,
+  good for a **quick single-voice recommendation** (no character structure).
+- `action=cast` + `save_cast`: **a whole cast** → tool hard filtering + agent global casting + validation and persistence,
+  good for **formal casting for novel/game dubbing** (JSON or a text character list).

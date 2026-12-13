@@ -33,11 +33,11 @@ export interface AgentAudioToolConfig {
   channels: AudioChannel[]
   defaultChannelId: string
   autoSaveToLibrary: boolean
-  /** 全局并发闸门（与面板路由共享「最大并发生成数」）。 */
+  /** Global concurrency gate (shares the max-concurrent-generations cap with the panel routes). */
   budget?: GenerationBudget
-  /** 提示词增强（复用 Agent 默认模型）；enhance_prompt=true 时在生成前调用。 */
+  /** Prompt enhance (reuses the agent default model); called before generation when enhance_prompt=true. */
   enhance?: (prompt: string, mode: AudioMode) => Promise<string>
-  /** 音色推荐（复用 Agent 默认模型）：需求描述 + 候选池 → top-k 推荐。 */
+  /** Voice recommendation (reuses the agent default model): requirement description + candidate pool → top-k. */
   recommend?: (requirement: string, candidates: VendorVoiceEntry[], topK: number) => Promise<VoiceRecommendation[]>
 }
 
@@ -192,14 +192,14 @@ export function registerAgentAudioTools(ctx: Context, resolve: () => AgentAudioT
       pitch: { type: 'integer', description: 'MiniMax TTS pitch shift -12..12 semitones, default 0 (voice_setting.pitch).' },
       text_normalization: { type: 'boolean', description: 'MiniMax TTS text normalization switch (voice_setting.text_normalization).' },
       latex_read: { type: 'boolean', description: 'MiniMax TTS math formula reading switch (voice_setting.latex_read).' },
-      pronunciation_tone: { type: 'array', items: { type: 'string' }, description: 'MiniMax TTS pronunciation dictionary tone entries, each "word/pronunciation", e.g. ["处理/(chu3)(li3)", "危险/dangerous"] (pronunciation_dict.tone).' },
+      pronunciation_tone: { type: 'array', items: { type: 'string' }, description: 'MiniMax TTS pronunciation dictionary tone entries, each "word/pronunciation", e.g. ["word/(chu3)(li3)"] for toned pinyin or ["story/dangerous"] for a foreign pronunciation (pronunciation_dict.tone).' },
       sample_rate: { type: 'integer', description: 'Sample rate in Hz. MiniMax: music 16000/24000/32000/44100 (default 44100), tts default 32000 (audio_setting.sample_rate). ElevenLabs sound effects: 8000/16000/22050/24000/32000/44100/48000, combined with format and bitrate into the single output_format codec_sample_rate_bitrate.' },
       bitrate: { type: 'integer', description: 'Bitrate. MiniMax in bps: 32000/64000/128000/256000 (music default 256000, tts default 128000). ElevenLabs sound effects in kbps: 32/48/64/96/128/192 (mp3/opus only; 192 kbps needs Creator plan or above), combined with format and sample_rate into the single output_format codec_sample_rate_bitrate.' },
       channel: { type: 'integer', description: 'MiniMax TTS audio channels: 1 or 2, default 1 (audio_setting.channel).' },
       force_cbr: { type: 'boolean', description: 'MiniMax TTS force CBR encoding (audio_setting.force_cbr).' },
       subtitle_enable: { type: 'boolean', description: 'MiniMax TTS subtitle output switch (subtitle_enable).' },
       aigc_watermark: { type: 'boolean', description: 'MiniMax TTS AIGC watermark switch (aigc_watermark).' },
-      language_boost: { type: 'string', description: 'MiniMax TTS language boost, e.g. 中英混读 (language_boost, model-dependent).' },
+      language_boost: { type: 'string', description: 'MiniMax TTS language boost, e.g. "Chinese-English" (language_boost, model-dependent).' },
       voice_modify: {
         type: 'object',
         additionalProperties: false,
@@ -207,7 +207,7 @@ export function registerAgentAudioTools(ctx: Context, resolve: () => AgentAudioT
           pitch: { type: 'integer', description: 'Pitch shift for voice modification.' },
           intensity: { type: 'integer', description: 'Intensity for voice modification.' },
           timbre: { type: 'integer', description: 'Timbre shift for voice modification.' },
-          sound_effects: { type: 'string', description: 'Sound effect for voice modification, e.g. 耳语.' },
+          sound_effects: { type: 'string', description: 'Sound effect for voice modification, e.g. whisper.' },
         },
         description: 'MiniMax TTS voice modification (voice_modify, supported by speech-2.8+).',
       },
@@ -239,7 +239,7 @@ export function registerAgentAudioTools(ctx: Context, resolve: () => AgentAudioT
       const config = resolve()
       ensureConfigured(config)
       const mode: AudioMode = args.mode === 'music' ? 'music' : args.mode === 'sfx' ? 'sfx' : args.mode === 'voice_design' ? 'voice_design' : 'tts'
-      /** 把生成参数（snake_case 入参或 model_params 片段）映射为请求字段。 */
+      /** Map generation parameters (snake_case args or a model_params fragment) to request fields. */
       const mapParams = (raw: Record<string, unknown>): Partial<GenerateAudioRequest> => {
         const voiceModify = typeof raw.voice_modify === 'object' && raw.voice_modify !== null
           ? (() => {
@@ -279,7 +279,7 @@ export function registerAgentAudioTools(ctx: Context, resolve: () => AgentAudioT
           ...(finiteOrUndefined('steps') !== undefined ? { steps: finiteOrUndefined('steps')! } : {}),
           ...(finiteOrUndefined('cfg_scale') !== undefined ? { cfgScale: finiteOrUndefined('cfg_scale')! } : {}),
           ...(stringOrEmpty('format') !== undefined ? { format: stringOrEmpty('format')! } : {}),
-          // ---- MiniMax / ElevenLabs / Stability 专属字段 ----
+          // ---- MiniMax / ElevenLabs / Stability-only fields ----
           ...(stringOrEmpty('emotion') !== undefined ? { emotion: stringOrEmpty('emotion')! } : {}),
           ...(finiteOrUndefined('vol') !== undefined ? { vol: finiteOrUndefined('vol')! } : {}),
           ...(finiteOrUndefined('pitch') !== undefined ? { pitch: finiteOrUndefined('pitch')! } : {}),
@@ -301,7 +301,7 @@ export function registerAgentAudioTools(ctx: Context, resolve: () => AgentAudioT
       }
       const buildRequest = (picked: { channel: AudioChannel; alias: string; upstream: string }): GenerateAudioRequest => {
         const base = mapParams(args as unknown as Record<string, unknown>)
-        // 每模型参数覆盖（model_params[alias]）；缺省 = 自动沿用全局配置
+        // Per-model parameter overrides (model_params[alias]); absent = reuse the global config
         let override: Partial<GenerateAudioRequest> = {}
         if (typeof args.model_params === 'object' && args.model_params !== null) {
           const perModel = (args.model_params as Record<string, unknown>)[picked.alias]
@@ -318,20 +318,20 @@ export function registerAgentAudioTools(ctx: Context, resolve: () => AgentAudioT
           ...override,
         }
       }
-      /** 单模型执行：生成 + 保存文件 + 历史 + 可选资源库；错误收敛为分组结果。 */
+      /** Single-model execution: generate + save files + history + optional library; errors collapse into a group result. */
       const runOne = async (picked: { channel: AudioChannel; alias: string; upstream: string }): Promise<AgentAudioGroup> => {
         const request = buildRequest(picked)
-        // 可选：生成前用 Agent 默认模型增强 prompt（失败则沿用原文）
+        // Optional: enhance the prompt with the agent default model before generating (on failure keep the original)
         if (args.enhance_prompt === true && config.enhance !== undefined) {
           try {
             request.prompt = await config.enhance(request.prompt, request.mode)
           } catch {
-            // 增强失败不阻断生成
+            // An enhance failure must not block generation
           }
         }
         try {
-          // 与面板路由共享全局并发闸门（限流时排队；取消时立即出队）。
-          const release = await (config.budget?.acquire(exec.signal) ?? Promise.resolve(() => { /* 默认不限制 */ }))
+          // Shares the global concurrency gate with the panel routes (queues when throttled; leaves the queue immediately on cancel).
+          const release = await (config.budget?.acquire(exec.signal) ?? Promise.resolve(() => { /* unlimited by default */ }))
           let outputs
           try {
             outputs = await generateAudio(picked.channel, request, exec.signal)
@@ -386,7 +386,7 @@ export function registerAgentAudioTools(ctx: Context, resolve: () => AgentAudioT
           } catch {
             // History is best-effort and must not fail the agent tool.
           }
-          // ---- 资源库保存：显式参数优先；设置自动入库时可用 false 跳过 ----
+          // ---- Library save: an explicit parameter wins; when the auto-save setting is on, false can skip it ----
           const wantSave = args.save_to_library === true || (config.autoSaveToLibrary && args.save_to_library !== false)
           let resources: string[] | undefined
           if (wantSave) {
@@ -433,7 +433,7 @@ export function registerAgentAudioTools(ctx: Context, resolve: () => AgentAudioT
           }
         }
       }
-      // ---- 多模型对比：同一 prompt 依次生成 ----
+      // ---- Multi-model comparison: generate the same prompt with each model in turn ----
       const requestedModels = Array.isArray(args.models)
         ? [...new Set(args.models.filter((item: unknown): item is string => typeof item === 'string' && item.trim() !== '').map((item: string) => item.trim()))]
         : []
@@ -462,11 +462,11 @@ export function registerAgentAudioTools(ctx: Context, resolve: () => AgentAudioT
           audio: groups.flatMap(group => group.audio),
           groups,
           ...(succeeded === 0
-            ? { error: groups.map(group => `${group.model}: ${group.error ?? ''}`).filter(item => !item.endsWith(': ')).join('；') }
+            ? { error: groups.map(group => `${group.model}: ${group.error ?? ''}`).filter(item => !item.endsWith(': ')).join('; ') }
             : {}),
         }
       }
-      // ---- 单模型（含音色设计） ----
+      // ---- Single model (including voice design) ----
       const picked = mode === 'voice_design'
         ? (() => {
           const usable = config.channels.filter(channel => channel.apiUrl.trim() !== '' && channel.apiKey.trim() !== '')
@@ -565,7 +565,7 @@ export function registerAgentAudioTools(ctx: Context, resolve: () => AgentAudioT
     },
   }))
 
-  /** 单条音色条目 schema（voices / candidate_voices 共用）。 */
+  /** Single voice-entry schema (shared by voices / candidate_voices). */
   const voiceItemSchema = {
     type: 'object',
     additionalProperties: false,
@@ -588,14 +588,14 @@ export function registerAgentAudioTools(ctx: Context, resolve: () => AgentAudioT
     },
   } as const
 
-  /** 厂商音色管理：浏览/筛选 + 按需求描述推荐 + 删除（仅自建）+ 角色选角（cast）。删除不可逆，必须 confirm=true。 */
+  /** Vendor voice management: browse/filter + recommend for a requirement + delete (custom only) + character casting (cast). Deletion is irreversible, so confirm=true is required. */
   const managementDisposer = ctx.tools.register(defineTool({
     name: 'manage_audio_voices',
-    description: 'Manage vendor voice libraries (MiniMax / ElevenLabs). action=list: browse available TTS voices of a channel — official/shared voices plus voices designed/cloned by the account; filtering supports the official /v1/shared-voices server-side filters (search/use_case/accent/gender/age/locale/category/sort/featured/free_users_allowed/descriptive) for the ElevenLabs shared library, plus local language/keyword/source filtering everywhere; returns voice_id/name/source/description/preview_url and whether each voice is deletable. Channels whose gateway lacks the vendor voice-library endpoints (e.g. new-api relays) automatically fall back to the configured model-alias catalog as the candidate pool (source=configured, name only). action=recommend: let the agent default model pick the top-k voices for a natural-language requirement (e.g. "17岁清亮甜美的少女音，适合活泼女主角，英式口音") from the same candidate pool — pass requirement (required) and optional top_k (1-10, default 5); returns ranked voices with a short reason each; voice_ids are validated against the pool (hallucinated ids are dropped). action=cast: 角色音色选角第一步 — pass characters (角色画像 JSON 数组/对象/JSON 字符串：character_id, character_name, gender 男/女, age_stage 少年/青年/中年/老年, voice_traits, personality_traits, appearance, sample_lines, dialogue_count, language, use_case) plus optional language/use_case/accent; the tool applies deterministic hard filters per character (gender/age/use_case strict; accent is a preference and is relaxed only when the strict pool is empty) and returns each character\u2019s mapped filters + filtered candidate_voices (primary + backup slots). Then select voices globally in-context (lead/major 角色主音色不要复用), and call action=save_cast with the same characters plus selections [{character_id, voice_id, character_name?, backup_voice_ids?, reason?}] to validate membership, auto-fill backups, flag primary reuse and persist the cast plan to ~/.dsh/dsh-audiogen/cast-selections.json. action=delete: delete one OWNED voice (custom/owned only; official/shared/system voices are read-only and refused) — irreversible, so confirm must be true (pass the exact voice_id from action=list). Use the returned voice_id with generate_audio (mode=tts, voice=<voice_id>) to speak with the selected voice.',
+    description: 'Manage vendor voice libraries (MiniMax / ElevenLabs). action=list: browse available TTS voices of a channel — official/shared voices plus voices designed/cloned by the account; filtering supports the official /v1/shared-voices server-side filters (search/use_case/accent/gender/age/locale/category/sort/featured/free_users_allowed/descriptive) for the ElevenLabs shared library, plus local language/keyword/source filtering everywhere; returns voice_id/name/source/description/preview_url and whether each voice is deletable. Channels whose gateway lacks the vendor voice-library endpoints (e.g. new-api relays) automatically fall back to the configured model-alias catalog as the candidate pool (source=configured, name only). action=recommend: let the agent default model pick the top-k voices for a natural-language requirement (e.g. "clear, sweet 17-year-old female voice for a lively heroine, British accent") from the same candidate pool — pass requirement (required) and optional top_k (1-10, default 5); returns ranked voices with a short reason each; voice_ids are validated against the pool (hallucinated ids are dropped). action=cast: first step of character voice casting — pass characters (character profiles as a JSON array/object/JSON string: character_id, character_name, gender male/female, age_stage child/teen/young/middle_aged/old, voice_traits, personality_traits, appearance, sample_lines, dialogue_count, language, use_case) plus optional language/use_case/accent; the tool applies deterministic hard filters per character (gender/age/use_case strict; accent is a preference and is relaxed only when the strict pool is empty) and returns each character\u2019s mapped filters + filtered candidate_voices (primary + backup slots). Then select voices globally in-context (do not reuse the lead/major character primary voice), and call action=save_cast with the same characters plus selections [{character_id, voice_id, character_name?, backup_voice_ids?, reason?}] to validate membership, auto-fill backups, flag primary reuse and persist the cast plan to ~/.dsh/dsh-audiogen/cast-selections.json. action=delete: delete one OWNED voice (custom/owned only; official/shared/system voices are read-only and refused) — irreversible, so confirm must be true (pass the exact voice_id from action=list). Use the returned voice_id with generate_audio (mode=tts, voice=<voice_id>) to speak with the selected voice.',
     parameters: {
       action: { type: 'string', enum: ['list', 'recommend', 'delete', 'cast', 'save_cast'], required: true, description: 'list = browse/filter voices; recommend = pick voices for a requirement with the agent default model; cast = prepare per-character filtered candidate pools (deterministic hard filters, no LLM); save_cast = validate + persist a cast plan made in-context; delete = remove an owned voice.' },
       channel: { type: 'string', description: 'Channel name or id (e.g. the channel shown in settings). Defaults to the default channel; required when more than one channel is configured.' },
-      characters: { type: 'json', description: 'Required for cast/save_cast: 角色画像 — JSON array of profile objects, a single profile object, or a JSON string. Each profile: character_id (optional, auto-derived from character_name), character_name (required), gender (男/女 or male/female), age_stage (少年/青年/中年/老年…, string or array), age_stage_source (explicit/appearance_inferred/unknown), voice_traits, personality_traits, appearance (string or string[]), sample_lines ([{text, emotion_hint?}] or text), dialogue_count (number), language (en/zh/ja…), use_case. Convert free-text character descriptions into this structure before calling.' },
+      characters: { type: 'json', description: 'Required for cast/save_cast: character profiles — a JSON array of profile objects, a single profile object, or a JSON string. Each profile: character_id (optional, auto-derived from character_name), character_name (required), gender (male/female or CJK labels), age_stage (child/teen/young adult/middle-aged/elderly…, string or array), age_stage_source (explicit/appearance_inferred/unknown), voice_traits, personality_traits, appearance (string or string[]), sample_lines ([{text, emotion_hint?}] or text), dialogue_count (number), language (en/zh/ja…), use_case. Convert free-text character descriptions into this structure before calling.' },
       selections: { type: 'json', description: 'Required for save_cast: the cast plan made by you — JSON array of {character_id, voice_id, character_name?, backup_voice_ids?, reason?}. voice_id must come from the cast action\u2019s candidate_voices; the tool validates membership, fills missing backups, flags lead/major primary reuse and persists to ~/.dsh/dsh-audiogen/cast-selections.json.' },
       language: { type: 'string', description: 'Filter for list/recommend: language substring (ISO code like en/zh/ja, or a label like Chinese (Mandarin)). For cast: pool language for the candidates (per-character language overrides it).' },
       keyword: { type: 'string', description: 'Filter for list/recommend: free text over voice name/description/accent/use_case.' },
@@ -611,7 +611,7 @@ export function registerAgentAudioTools(ctx: Context, resolve: () => AgentAudioT
       featured: { type: 'boolean', description: 'Official filter: featured shared voices only (true only).' },
       free_users_allowed: { type: 'boolean', description: 'Official filter: voices allowed for free users only (true only).' },
       descriptive: { type: 'boolean', description: 'Official filter: voices with descriptions only (true only).' },
-      requirement: { type: 'string', description: 'Required for recommend: the natural-language voice requirement, e.g. "低沉磁性的中年男声，适合沉稳旁白".' },
+      requirement: { type: 'string', description: 'Required for recommend: the natural-language voice requirement, e.g. "low, magnetic middle-aged male voice, suited to calm narration".' },
       top_k: { type: 'integer', description: 'Optional for recommend: how many voices to return (1-10, default 5).' },
       voice_id: { type: 'string', description: 'Required for delete: the exact voice_id from action=list.' },
       confirm: { type: 'boolean', description: 'Required for delete: must be true; deletion is irreversible.' },
@@ -772,10 +772,10 @@ export function registerAgentAudioTools(ctx: Context, resolve: () => AgentAudioT
           : args.action === 'cast' ? 'cast'
             : args.action === 'save_cast' ? 'save_cast'
               : 'list'
-      // ---- 角色选角：先过滤（cast），后校验落盘（save_cast）——LLM 推理在中间由 Agent 完成。 ----
+      // ---- Character casting: filter first (cast), then validate and persist (save_cast) — the LLM reasoning in between is done by the agent. ----
       if (action === 'cast' || action === 'save_cast') {
         const characters = parseCharacterProfiles(args.characters)
-        // ElevenLabs 选角默认硬过滤用途 characters_animation（传 "" 可关闭）；accent 仅是偏好。
+        // ElevenLabs casting hard-filters on use_case=characters_animation by default (pass "" to disable); accent is only a preference.
         const defaultUseCase = isElevenLabs(channel) && typeof args.use_case !== 'string' ? 'characters_animation' : undefined
         const castOptions = {
           ...(typeof args.use_case === 'string' ? { use_case: args.use_case.trim() } : defaultUseCase === undefined ? {} : { use_case: defaultUseCase }),
@@ -838,7 +838,7 @@ export function registerAgentAudioTools(ctx: Context, resolve: () => AgentAudioT
           ...(typeof args.keyword === 'string' && args.keyword.trim() !== '' ? { keyword: args.keyword.trim() } : {}),
           ...(source === undefined ? {} : { source }),
           ...(Object.keys(serverFilters).length === 0 ? {} : { serverFilters }),
-          // 推荐用宽候选池（最高上限）；浏览保持默认窗口更快。
+          // Recommendation uses a wide candidate pool (top cap); browsing keeps the default window for speed.
           ...(action === 'recommend' ? { limit: 500 } : {}),
         })
         if (action === 'recommend') {
@@ -850,7 +850,7 @@ export function registerAgentAudioTools(ctx: Context, resolve: () => AgentAudioT
             : 5
           if (config.recommend === undefined) throw new AudioGenError('Voice recommendation is unavailable (LLM service not wired).', 'recommend-unavailable')
           const recommendations = await config.recommend(requirement, result.voices, topK)
-          // 与面板共用同一份推荐记录（最近 50 条，失败不影响结果）。
+          // Shares the same recommendation records as the panel (latest 50; a failure does not affect the result).
           void appendVoiceRecommendRecord({
             channel: channel.name,
             vendor: result.vendor,
@@ -917,7 +917,7 @@ export function registerAgentAudioTools(ctx: Context, resolve: () => AgentAudioT
         channel: channel.name,
         voice_id: deleted.voice_id,
         deleted: true,
-        message: `已删除音色 ${deleted.voice_id}（${channel.name}）`,
+        message: `Deleted voice ${deleted.voice_id} (${channel.name})`,
       }
     },
   }))
@@ -929,7 +929,7 @@ export function registerAgentAudioTools(ctx: Context, resolve: () => AgentAudioT
   }
 }
 
-/** 解析工具目标渠道：默认渠道 > 唯一可用渠道；多渠道未指定时要求显式选择。 */
+/** Resolve the tool target channel: default channel > the only available channel; require an explicit choice when several exist. */
 function resolveVoiceManagementChannel(config: AgentAudioToolConfig, requested: unknown): AudioChannel {
   const usable = config.channels.filter(channel => channel.apiUrl.trim() !== '' && channel.apiKey.trim() !== '')
   if (usable.length === 0) {

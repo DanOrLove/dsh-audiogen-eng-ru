@@ -26,7 +26,7 @@ import {
 
 const MAX_JSON_BODY_BYTES = 16 * 1024 * 1024
 
-/** 宿主侧任务取消注册表：taskId → 该任务当前在途请求的 AbortController 集合。 */
+/** Host-side task-cancellation registry: taskId → the set of AbortControllers for that task's in-flight requests. */
 const taskAborts = new Map<string, Set<AbortController>>()
 
 /** Settings seam face the bridge needs. */
@@ -50,11 +50,11 @@ export interface AudiogenRoutesDeps {
   autoSave: () => boolean
   /** Global upstream concurrency gate (maxConcurrentGenerations). */
   budget: GenerationBudget
-  /** 提示词增强：调用 Agent 默认模型，返回增强后的文本。 */
+  /** Prompt enhance: call the agent default model and return the enhanced text. */
   enhance: (prompt: string, mode: GenerateAudioRequest['mode']) => Promise<string>
-  /** 音色推荐：需求描述 + 候选池 → top-k 推荐（复用 Agent 默认模型）。 */
+  /** Voice recommendation: requirement description + candidate pool → top-k recommendations (reuses the agent default model). */
   recommend: (requirement: string, candidates: VendorVoiceEntry[], topK: number) => Promise<VoiceRecommendation[]>
-  /** 「设置 → 模型」提供方列表 + 各自可广播模型（增强模型下拉候选）。 */
+  /** Settings → Models provider list plus the models each advertises (candidates for the enhance-model dropdown). */
   llmModelOptions: () => Promise<LlmModelOption[]>
 }
 
@@ -149,9 +149,9 @@ function parseGenerateRequest(body: Record<string, unknown>): GenerateAudioReque
     ...(num(body.cfgScale) !== undefined ? { cfgScale: num(body.cfgScale)! } : {}),
     ...(typeof body.format === 'string' && body.format.trim() !== '' ? { format: body.format.trim() } : {}),
     ...(typeof body.channelId === 'string' && body.channelId !== '' ? { channelId: body.channelId } : {}),
-    // 对比任务的任务 id：随 params 一起入历史，供客户端按 taskId 聚合出对比卡片。
+    // Comparison task id: stored in history together with params so the client can aggregate comparison cards by taskId.
     ...(typeof body.taskId === 'string' && body.taskId.trim() !== '' ? { taskId: body.taskId.trim() } : {}),
-    // ---- MiniMax TTS 专属字段（其他厂商忽略） ----
+    // ---- MiniMax TTS-specific fields (ignored by other vendors) ----
     ...(str(body.emotion) !== undefined ? { emotion: str(body.emotion)! } : {}),
     ...(num(body.vol) !== undefined ? { vol: num(body.vol)! } : {}),
     ...(num(body.pitch) !== undefined ? { pitch: num(body.pitch)! } : {}),
@@ -200,24 +200,24 @@ function resolveChannelRequest(
   view: ChannelsView,
 ): { ok: true; request: GenerateAudioRequest } | { ok: false; code: string; message: string } {
   if (view.channels.length === 0) {
-    return { ok: false, code: 'no-channels', message: '尚未配置任何渠道：请先在「设置 → 插件 → AI 音频」添加渠道并填写 API 地址与密钥' }
+    return { ok: false, code: 'no-channels', message: 'No channels configured yet: add one in Settings → Plugins → AI Audio and fill in the API URL and key' }
   }
   const explicit = view.channels.find(candidate => candidate.id === request.channelId)
   const defaults = view.channels.find(candidate => candidate.id === view.defaultChannelId) ?? view.channels[0]
   const target = explicit ?? defaults
   const asked = request.model.trim()
 
-  // 音色设计不按模型解析渠道：总是走 channelId（面板选择器）或默认渠道，
-  // 并丢弃可能残留的模型值，避免上一个模式的模型把渠道带偏。
+  // Voice design does not resolve the channel from the model: it always uses channelId (the panel selector) or the default channel,
+  // and drops any leftover model value so the previous mode's model cannot steer the channel.
   if (request.mode === 'voice_design') {
-    if (target === undefined) return { ok: false, code: 'no-channels', message: '尚未配置任何渠道' }
+    if (target === undefined) return { ok: false, code: 'no-channels', message: 'No channels configured yet' }
     return { ok: true, request: { ...request, model: '', upstream: undefined, channelId: target.id, channel: target.name } }
   }
 
   if (asked === '') {
     const alias = target?.models[0]?.alias ?? ''
     if (alias === '') {
-      return { ok: false, code: 'no-models', message: `渠道「${target?.name ?? ''}」尚未配置模型/音色，请先在设置中添加` }
+      return { ok: false, code: 'no-models', message: `Channel "${target?.name ?? ''}" has no models/voices configured yet; add some in Settings` }
     }
     const mapping = target!.models.find(model => model.alias === alias)!
     return { ok: true, request: { ...request, model: alias, upstream: mapping.id, channelId: target!.id, channel: target!.name } }
@@ -225,7 +225,7 @@ function resolveChannelRequest(
   const hosting = view.channels.filter(channel => channel.models.some(model => model.alias === asked))
   if (hosting.length === 0) {
     const available = [...new Set(view.channels.flatMap(channel => channel.models.map(model => model.alias)))]
-    return { ok: false, code: 'audio-model-not-configured', message: `模型/音色「${asked}」未在任一渠道配置；可用：${available.join('、') || '（无）'}` }
+    return { ok: false, code: 'audio-model-not-configured', message: `Model/voice "${asked}" is not configured in any channel; available: ${available.join(', ') || '(none)'}` }
   }
   const picked = target !== undefined && target.models.some(model => model.alias === asked) ? target : hosting[0]!
   const mapping = picked.models.find(model => model.alias === asked)!
@@ -286,7 +286,7 @@ async function mergeLibraryProvenance(
   const history = await listHistory()
   const entry = history.find(candidate => candidate.audio.some(audio => wanted.has(historyFileIdOf(audio.url))))
   const params = entry?.params !== undefined && typeof entry.params === 'object' ? entry.params : undefined
-  // 旧记录的 voiceId 只存在于 history audio 引用上（音频文件名匹配），也作兜底。
+  // For old records the voiceId only exists on the history audio reference (matched by audio filename); keep it as a fallback.
   const audioRef = entry?.audio.find(audio => wanted.has(historyFileIdOf(audio.url)))
   const channel = channels.find(candidate => candidate.id === (entry?.channelId ?? ''))
   return {
@@ -306,7 +306,7 @@ async function mergeLibraryProvenance(
   }
 }
 
-/** 从请求体解析音色列表/推荐共用的筛选选项。 */
+/** Parse the filter options shared by voice listing and recommendation from the request body. */
 function voiceListOptionsOf(body: Record<string, unknown> | undefined): ListVoicesOptions {
   const str = (key: string): string | undefined => {
     const value = body?.[key]
@@ -334,7 +334,7 @@ function voiceListOptionsOf(body: Record<string, unknown> | undefined): ListVoic
   }
 }
 
-/** 推荐记录的筛选条件快照（面板展示用，不含密钥）。 */
+/** Snapshot of the filters used for a recommendation record (for panel display, no keys). */
 function recommendFiltersOf(body: Record<string, unknown> | undefined): Record<string, string | boolean> {
   const str = (key: string): string | undefined => {
     const value = body?.[key]
@@ -448,7 +448,7 @@ export function makeRoutes(deps: AudiogenRoutesDeps): WebRoute[] {  const guard 
         const body = await readJsonBody(req) as Record<string, unknown> | undefined
         const channel = channelOf(deps.resolveChannels(), body?.channel)
         if (channel === undefined) {
-          writeJson(res, 200, { ok: false, code: 'channel-not-configured', message: '没有可用的音频渠道（需要已配置 API 地址与密钥），请先在设置中添加。' })
+          writeJson(res, 200, { ok: false, code: 'channel-not-configured', message: 'No usable audio channel (an API URL and key are required); add one in Settings.' })
           return
         }
         try {
@@ -475,16 +475,16 @@ export function makeRoutes(deps: AudiogenRoutesDeps): WebRoute[] {  const guard 
         const body = await readJsonBody(req) as Record<string, unknown> | undefined
         const channel = channelOf(deps.resolveChannels(), body?.channel)
         if (channel === undefined) {
-          writeJson(res, 200, { ok: false, code: 'channel-not-configured', message: '没有可用的音频渠道（需要已配置 API 地址与密钥），请先在设置中添加。' })
+          writeJson(res, 200, { ok: false, code: 'channel-not-configured', message: 'No usable audio channel (an API URL and key are required); add one in Settings.' })
           return
         }
         const voiceId = typeof body?.voice_id === 'string' ? body.voice_id.trim() : ''
         if (voiceId === '') {
-          writeJson(res, 200, { ok: false, code: 'voice-id-required', message: 'voice_id 不能为空。' })
+          writeJson(res, 200, { ok: false, code: 'voice-id-required', message: 'voice_id must not be empty.' })
           return
         }
         if (body?.confirm !== true) {
-          writeJson(res, 200, { ok: false, code: 'voice-delete-requires-confirm', message: '删除不可逆：请确认勾选后再执行。' })
+          writeJson(res, 200, { ok: false, code: 'voice-delete-requires-confirm', message: 'Deletion is irreversible: confirm before proceeding.' })
           return
         }
         try {
@@ -504,12 +504,12 @@ export function makeRoutes(deps: AudiogenRoutesDeps): WebRoute[] {  const guard 
         const body = await readJsonBody(req) as Record<string, unknown> | undefined
         const requirement = typeof body?.requirement === 'string' ? body.requirement.trim() : ''
         if (requirement === '') {
-          writeJson(res, 200, { ok: false, code: 'recommend-requirement-required', message: '需求描述（requirement）不能为空。' })
+          writeJson(res, 200, { ok: false, code: 'recommend-requirement-required', message: 'The requirement description (requirement) must not be empty.' })
           return
         }
         const channel = channelOf(deps.resolveChannels(), body?.channel)
         if (channel === undefined) {
-          writeJson(res, 200, { ok: false, code: 'channel-not-configured', message: '没有可用的音频渠道（需要已配置 API 地址与密钥），请先在设置中添加。' })
+          writeJson(res, 200, { ok: false, code: 'channel-not-configured', message: 'No usable audio channel (an API URL and key are required); add one in Settings.' })
           return
         }
         const rawTopK = body?.top_k
@@ -517,13 +517,13 @@ export function makeRoutes(deps: AudiogenRoutesDeps): WebRoute[] {  const guard 
           ? Math.max(1, Math.min(10, Math.floor(rawTopK)))
           : 5
         try {
-          // 推荐面向足够宽的候选池：不传 limit 用默认上限，避免默认 100 太窄。
+          // Recommendations target a wide-enough candidate pool: omit limit to use the default cap, since the default of 100 is too narrow.
           const result = await listVendorVoicesWithFallback(channel, {
             ...voiceListOptionsOf(body),
             limit: 500,
           })
           const recommendations = await deps.recommend(requirement, result.voices, topK)
-          // 记录本次推荐（最近 50 条，先记录后返回；失败不影响结果）。
+          // Record this recommendation (latest 50, recorded before returning; a failure here does not affect the result).
           void appendVoiceRecommendRecord({
             channel: channel.name,
             vendor: result.vendor,
@@ -590,7 +590,7 @@ export function makeRoutes(deps: AudiogenRoutesDeps): WebRoute[] {  const guard 
         const body = await readJsonBody(req) as Record<string, unknown> | undefined
         const id = typeof body?.id === 'string' ? body.id.trim() : ''
         if (id === '') {
-          writeJson(res, 200, { ok: false, code: 'record-id-required', message: 'record id 不能为空。' })
+          writeJson(res, 200, { ok: false, code: 'record-id-required', message: 'record id must not be empty.' })
           return
         }
         try {
@@ -670,8 +670,8 @@ export function makeRoutes(deps: AudiogenRoutesDeps): WebRoute[] {  const guard 
         }
         const request = resolved.request
         const channel = view.channels.find(candidate => candidate.id === request.channelId)!
-        // 任务取消支持：同一 taskId 可能对应多个并行子请求（对比任务），
-        // 宿主侧各自持有 AbortController，取消端点统一 abort。
+        // Task-cancellation support: one taskId may map to several parallel sub-requests (comparison tasks);
+        // the host keeps one AbortController per request and the cancel endpoint aborts them all.
         const taskId = typeof body?.taskId === 'string' && body.taskId.trim() !== '' ? body.taskId.trim() : ''
         const controller = new AbortController()
         if (taskId !== '') {
@@ -680,7 +680,7 @@ export function makeRoutes(deps: AudiogenRoutesDeps): WebRoute[] {  const guard 
           taskAborts.set(taskId, set)
         }
         try {
-          // 全局并发闸门：与 Agent 工具共享「最大并发生成数」上限。
+          // Global concurrency gate: shares the max-concurrent-generations cap with the agent tool.
           const release = await deps.budget.acquire(controller.signal)
           let outputs
           try {
@@ -724,7 +724,7 @@ export function makeRoutes(deps: AudiogenRoutesDeps): WebRoute[] {  const guard 
             writeJson(res, 200, { ok: true, outputs: generated, historyError: messageOf(error) })
             return
           }
-          // ---- 资源库：单次勾选或设置自动入库（saveToLibrary === false 显式跳过） ----
+          // ---- Library: per-run checkbox or the auto-save setting (saveToLibrary === false explicitly skips) ----
           const wantSave = request.saveToLibrary === true || (deps.autoSave() && request.saveToLibrary !== false)
           let resources: Array<{ id: string; name: string; type: LibraryType }> | undefined
           if (wantSave) {
@@ -744,11 +744,11 @@ export function makeRoutes(deps: AudiogenRoutesDeps): WebRoute[] {  const guard 
               // library-save is best-effort: generation and history already succeeded
             }
           }
-          // ---- 音乐兜底提示：未提供歌词时引擎按纯音乐生成，告知前端一声 ----
+          // ---- Music fallback note: without lyrics the engine generates instrumental music; tell the frontend ----
           const instrumentalFallback = request.mode === 'music'
             && request.isInstrumental !== true
             && (request.lyrics === undefined || request.lyrics.trim() === '')
-          const note = instrumentalFallback ? '未提供歌词，已按纯音乐生成' : undefined
+          const note = instrumentalFallback ? 'No lyrics provided, generated as instrumental music' : undefined
           writeJson(res, 200, { ok: true, outputs: generated, history, ...(resources === undefined ? {} : { resources }), ...(note === undefined ? {} : { note }) })
         } catch (error) {
           const code = error instanceof AudioGenError ? error.code : 'generate-failed'
@@ -860,12 +860,12 @@ export function makeRoutes(deps: AudiogenRoutesDeps): WebRoute[] {  const guard 
             .filter(item => item.id !== '' && item.file !== '')
           : []
         if (audioFiles.length === 0) {
-          writeJson(res, 200, { ok: false, code: 'bad-request', message: '没有可入库的音频文件' })
+          writeJson(res, 200, { ok: false, code: 'bad-request', message: 'No audio files to save to the library' })
           return
         }
         const type = parseLibraryTypeOf(body?.type)
         if (type === undefined) {
-          writeJson(res, 200, { ok: false, code: 'bad-request', message: '资源类型无效（voice/music/sfx/tts）' })
+          writeJson(res, 200, { ok: false, code: 'bad-request', message: 'Invalid resource type (voice/music/sfx/tts)' })
           return
         }
         const rawProvenance = typeof body?.provenance === 'object' && body.provenance !== null ? body.provenance as Record<string, unknown> : {}
@@ -906,7 +906,7 @@ export function makeRoutes(deps: AudiogenRoutesDeps): WebRoute[] {  const guard 
         const body = await readJsonBody(req)
         const id = strOf(body?.id)
         if (id === undefined) {
-          writeJson(res, 200, { ok: false, code: 'bad-request', message: '缺少资源 id' })
+          writeJson(res, 200, { ok: false, code: 'bad-request', message: 'Missing resource id' })
           return
         }
         try {
@@ -918,7 +918,7 @@ export function makeRoutes(deps: AudiogenRoutesDeps): WebRoute[] {  const guard 
             ...(parseLibraryTypeOf(body?.type) !== undefined ? { type: parseLibraryTypeOf(body?.type)! } : {}),
           })
           if (entry === undefined) {
-            writeJson(res, 200, { ok: false, code: 'not-found', message: '资源不存在' })
+            writeJson(res, 200, { ok: false, code: 'not-found', message: 'Resource not found' })
             return
           }
           writeJson(res, 200, { ok: true, entry })
@@ -934,7 +934,7 @@ export function makeRoutes(deps: AudiogenRoutesDeps): WebRoute[] {  const guard 
         const body = await readJsonBody(req)
         const ids = strListOf(body?.ids) ?? []
         if (ids.length === 0) {
-          writeJson(res, 200, { ok: false, code: 'bad-request', message: '缺少资源 id' })
+          writeJson(res, 200, { ok: false, code: 'bad-request', message: 'Missing resource id' })
           return
         }
         try {

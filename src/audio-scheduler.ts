@@ -1,7 +1,7 @@
 /**
  * Global generation budget: a FIFO semaphore shared by every upstream audio
  * call (panel routes and the Agent tool). The limit comes from the plugin
- * setting 「最大并发生成数」(default 5): a 3-model compare task takes 3 slots,
+ * setting "Max concurrent generations" (default 5): a 3-model compare task takes 3 slots,
  * other tasks queue or run concurrently up to the same cap.
  *
  * Acquire resolves with a release function once a slot is free; aborting the
@@ -52,7 +52,7 @@ export function createGenerationBudget(limit: () => number): GenerationBudget {
     const entry: { resolve: (release: () => void) => void; reject: (reason: unknown) => void; signal?: AbortSignal; cleanup?: () => void } = { resolve, reject, signal }
     const onAbort = (): void => {
       const index = waiting.indexOf(entry)
-      if (index < 0) return // 已在运行：由调用方的 signal 中断上游请求
+      if (index < 0) return // Already running: the caller's signal aborts the upstream request
       waiting.splice(index, 1)
       entry.cleanup = undefined
       reject(new DOMException('The operation was aborted.', 'AbortError'))

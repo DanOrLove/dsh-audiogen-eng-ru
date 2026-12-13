@@ -1,5 +1,5 @@
 /**
- * Panel view mounting for the AI 音频 panel.
+ * Panel view mounting for the AI Audio panel.
  *
  * Like dsh-imagegen, the panel takes over the center column at the DOM level:
  * a container is appended inside the conversation grid item and a data

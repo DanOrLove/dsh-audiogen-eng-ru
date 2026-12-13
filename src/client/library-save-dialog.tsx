@@ -1,5 +1,5 @@
 /**
- * «保存到资源库» dialog: pick type/category, set name/tags/note, then save.
+ * "Save to library" dialog: pick type/category, set name/tags/note, then save.
  * Built from either freshly generated audio or a history entry.
  */
 
@@ -25,21 +25,21 @@ export function typeOfMode(mode: AudioMode): LibraryType {
 }
 
 export const LIBRARY_TYPE_LABELS: Record<LibraryType, string> = {
-  voice: '音色',
-  music: '音乐',
-  sfx: '音效',
-  tts: 'TTS 语音',
+  voice: 'Voice',
+  music: 'Music',
+  sfx: 'Sound effect',
+  tts: 'TTS speech',
 }
 
 function parseTags(text: string): string[] {
-  return [...new Set(text.split(/[,，、\n]/).map(tag => tag.trim()).filter(tag => tag !== ''))].slice(0, 20)
+  return [...new Set(text.split(/[,\uFF0C\u3001\n]/).map(tag => tag.trim()).filter(tag => tag !== ''))].slice(0, 20)
 }
 
 function guessCategory(type: LibraryType, context: SaveDialogContext): string {
   if (type === 'voice') {
     const probe = `${context.voiceId ?? ''} ${context.voice ?? ''}`.toLowerCase()
-    if (/male|男/.test(probe)) return 'male'
-    if (/female|女/.test(probe)) return 'female'
+    if (/male|\u7537/.test(probe)) return 'male'
+    if (/female|\u5973/.test(probe)) return 'female'
     return 'custom'
   }
   if (type === 'tts') return (context.voice ?? context.voiceId ?? 'default').replace(/[^a-zA-Z0-9\u4e00-\u9fa5._-]+/g, '_')
@@ -67,7 +67,7 @@ export function LibrarySaveDialog(props: {
 
   const defaultName = useMemo(() => {
     const flat = context.prompt.replace(/\s+/g, ' ').trim()
-    return flat === '' ? '未命名音频' : (flat.length > 40 ? `${flat.slice(0, 40)}…` : flat)
+    return flat === '' ? 'Untitled audio' : (flat.length > 40 ? `${flat.slice(0, 40)}…` : flat)
   }, [context.prompt])
 
   const switchType = (next: LibraryType): void => {
@@ -104,7 +104,7 @@ export function LibrarySaveDialog(props: {
         },
       })
       if (!result.ok || result.entry === undefined) {
-        setError(result.message ?? '保存失败')
+        setError(result.message ?? 'Save failed')
         return
       }
       props.onSaved(result.entry)
@@ -117,15 +117,15 @@ export function LibrarySaveDialog(props: {
 
   return (
     <div className={css.modalMask}>
-      <div className={css.modal} role="dialog" aria-modal="true" aria-label="保存到资源库">
+      <div className={css.modal} role="dialog" aria-modal="true" aria-label="Save to library">
         <div className={css.modalHead}>
-          <strong>{files.length > 1 ? `保存 ${files.length} 段音频到资源库` : '保存到资源库'}</strong>
-          <button type="button" className={css.iconButton} aria-label="关闭" onClick={props.onClose}>×</button>
+          <strong>{files.length > 1 ? `Save ${files.length} audio files to the library` : 'Save to library'}</strong>
+          <button type="button" className={css.iconButton} aria-label="Close" onClick={props.onClose}>×</button>
         </div>
         <div className={css.modalBody}>
           <div className={css.formRow}>
             <label className={css.label}>
-              <span>资源类型</span>
+              <span>Resource type</span>
               <select className={css.input} value={type} onChange={event => switchType(event.target.value as LibraryType)}>
                 {(['voice', 'music', 'sfx', 'tts'] as LibraryType[]).map(item => (
                   <option key={item} value={item}>{LIBRARY_TYPE_LABELS[item]}</option>
@@ -134,12 +134,12 @@ export function LibrarySaveDialog(props: {
             </label>
             {isVoice || isTts ? (
               <label className={css.label}>
-                <span>{isVoice ? '音色分级（男 / 女）' : '按音色归档（voice 键）'}</span>
+                <span>{isVoice ? 'Voice category (male / female)' : 'Group by voice (voice key)'}</span>
                 {isVoice ? (
                   <select className={css.input} value={category} onChange={event => setCategory(event.target.value)}>
-                    <option value="male">男声 male</option>
-                    <option value="female">女声 female</option>
-                    <option value="custom">未分级 custom</option>
+                    <option value="male">Male</option>
+                    <option value="female">Female</option>
+                    <option value="custom">Uncategorized</option>
                   </select>
                 ) : (
                   <input className={css.input} value={category} onChange={event => setCategory(event.target.value)} placeholder={context.voice ?? 'default'} />
@@ -148,23 +148,23 @@ export function LibrarySaveDialog(props: {
             ) : null}
           </div>
           <label className={css.label}>
-            <span>名称（留空则使用提示词）</span>
+            <span>Name (leave empty to use the prompt)</span>
             <input className={css.input} value={name} onChange={event => setName(event.target.value)} placeholder={defaultName} />
           </label>
           <label className={css.label}>
-            <span>标签（逗号分隔，可多个）</span>
-            <input className={css.input} value={tags} onChange={event => setTags(event.target.value)} placeholder={'温暖, 男声, 复古…'} />
+            <span>Tags (comma-separated, multiple allowed)</span>
+            <input className={css.input} value={tags} onChange={event => setTags(event.target.value)} placeholder={'warm, male, retro…'} />
           </label>
           <label className={css.label}>
-            <span>备注（可选）</span>
-            <textarea className={css.textarea} rows={2} value={note} onChange={event => setNote(event.target.value)} placeholder="用途、风格备注…" />
+            <span>Notes (optional)</span>
+            <textarea className={css.textarea} rows={2} value={note} onChange={event => setNote(event.target.value)} placeholder="Use case, style notes…" />
           </label>
           {error !== null ? <p className={css.error}>{error}</p> : null}
         </div>
         <div className={css.modalFoot}>
-          <button type="button" className={css.secondaryButton} onClick={props.onClose}>取消</button>
+          <button type="button" className={css.secondaryButton} onClick={props.onClose}>Cancel</button>
           <button type="button" className={css.primaryButton} disabled={saving || files.length === 0} onClick={() => void save()}>
-            {saving ? '保存中…' : '保存到资源库'}
+            {saving ? 'Saving…' : 'Save to library'}
           </button>
         </div>
       </div>

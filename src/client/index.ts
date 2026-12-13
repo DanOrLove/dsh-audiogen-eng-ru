@@ -2,7 +2,7 @@
  * Browser-half entry for dsh-audiogen.
  *
  * Registers locale dictionaries, the settings card (Settings → Plugins → AI
- * 音频), and mounts the sidebar entry + generation panel. DOM mounting
+ * Audio), and mounts the sidebar entry + generation panel. DOM mounting
  * failures are logged, never thrown.
  */
 import type { Context as ClientContext } from '@deepseek-ai/cordis'
@@ -13,7 +13,7 @@ import type {} from '@deepseek-ai/dsh-client-ui-slots'
 import { AudiogenApi } from './api.ts'
 import { AudioGenController } from './controller.ts'
 import { tt } from './helpers.ts'
-import { en, zh, type AudioGenKey } from './locales.ts'
+import { en, ru, type AudioGenKey } from './locales.ts'
 import { mountPanel } from './mount.tsx'
 import { mountSidebarEntry } from './sidebar-entry.ts'
 import { AudioGenSettingsCard, AudioGenSettingsCardController } from './SettingsCard.tsx'
@@ -31,7 +31,13 @@ declare module '@deepseek-ai/dsh-client-ui-slots' {
 export const inject = ['slots', 'locale', 'connection', 'sessions']
 
 export function apply(ctx: ClientContext): void {
-  ctx.effect(() => ctx.locale.register(NS, { zh, en }), 'dsh-audiogen: dictionaries')
+  // English and Russian are registered one locale at a time: the typed
+  // bilingual register() form requires both built-in baselines (including
+  // zh-CN), and Chinese is intentionally not shipped by this fork.
+  // `ru` is already a language of the DSH locale catalog, so calling
+  // addLanguage('ru') here would throw ("already registered") and abort apply().
+  ctx.effect(() => ctx.locale.register(NS, 'en', en), 'dsh-audiogen: english dictionary')
+  ctx.effect(() => ctx.locale.register(NS, 'ru', ru), 'dsh-audiogen: russian dictionary')
   registerAudioToolviews(ctx)
 
   const connection = ctx.get('connection') as ConnectionHandle | undefined

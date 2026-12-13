@@ -25,9 +25,9 @@ export interface AudiogenConfig {
   /** Channel used when a request does not name one. */
   defaultChannelId?: string
   defaultModel?: string
-  /** 生成完成后自动保存到资源库（面板与 Agent 生成均生效）。 */
+  /** Auto-save to the library after generation (applies to panel and agent generation). */
   autoSaveToLibrary?: boolean
-  /** 提示词增强模型（"provider|model"；空串 = 跟随 Agent 默认模型）。 */
+  /** Prompt-enhance model ("provider|model"; an empty string = follow the agent default model). */
   enhanceModel?: string
 }
 
@@ -277,7 +277,7 @@ export function bindAudiogenScope(fetchFn: typeof fetch = fetch): AudiogenScope 
 export interface ModelOption {
   alias: string
   category?: AudioModelCategory
-  /** 所属渠道 id/名称/preset（面板按渠道渲染参数与分组下拉）。 */
+  /** Owning channel id/name/preset (the panel renders parameters and groups dropdowns per channel). */
   channelId: string
   channelName: string
   preset: string

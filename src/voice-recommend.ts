@@ -1,9 +1,9 @@
 /**
- * 按需求描述（prompt）推荐音色：复用 Agent 默认模型（agent-default-model，
- * 与提示词增强同机制）从候选音色池里选出 top-k 并给出理由。
+ * Recommend voices from a requirement description (prompt): reuse the agent default model
+ * (agent-default-model, the same mechanism as prompt enhance) to pick the top-k from the candidate pool with reasons.
  *
- * 与「提示词增强」一样不新增 API key 配置；推荐结果中的 voice_id 必须真
- * 实存在于候选池（防幻觉），编造的 id 会被丢弃（见 parseVoiceRecommendations）。
+ * Like prompt enhance, no extra API key is needed; every recommended voice_id must actually
+ * exist in the candidate pool (anti-hallucination), and invented ids are dropped (see parseVoiceRecommendations).
  */
 
 import type { VendorVoiceEntry } from './voice-manager.ts'
@@ -14,7 +14,7 @@ import path from 'node:path'
 import os from 'node:os'
 import type { VoiceRecommendRecord } from './protocol.ts'
 
-/** 推荐记录上限（超出最旧淘汰，新记录永远插在最前）。 */
+/** Recommendation record cap (the oldest is evicted; new records are always inserted first). */
 const RECORD_LIMIT = 50
 
 // -------------------------------------------------------------- record store
@@ -37,12 +37,12 @@ async function loadRecommendStore(): Promise<RecommendStore> {
       return { version: 1, updatedAt: String(payload.updatedAt ?? ''), entries: payload.entries }
     }
   } catch {
-    // 文件缺失或损坏：重建空存储。
+    // File missing or corrupt: rebuild an empty store.
   }
   return { version: 1, updatedAt: new Date().toISOString(), entries: [] }
 }
 
-/** 追加一条 AI 推荐记录（最好努力：失败不阻断推荐结果返回）。 */
+/** Append one AI recommendation record (best-effort: a failure must not block returning the result). */
 export async function appendVoiceRecommendRecord(record: Omit<VoiceRecommendRecord, 'id' | 'createdAt'>): Promise<VoiceRecommendRecord> {
   const stored: VoiceRecommendRecord = {
     id: randomUUID(),
@@ -62,13 +62,13 @@ export async function appendVoiceRecommendRecord(record: Omit<VoiceRecommendReco
   return stored
 }
 
-/** 读取最近 N 条 AI 推荐记录（新→旧）。 */
+/** Read the latest N AI recommendation records (newest → oldest). */
 export async function listVoiceRecommendRecords(limit = 20): Promise<VoiceRecommendRecord[]> {
   const store = await loadRecommendStore()
   return store.entries.slice(0, Math.max(1, Math.min(50, Math.floor(limit))))
 }
 
-/** 删除一条 AI 推荐记录（不存在的 id 幂等成功）。 */
+/** Delete one AI recommendation record (an unknown id succeeds idempotently). */
 export async function removeVoiceRecommendRecord(id: string): Promise<void> {
   const store = await loadRecommendStore()
   const next = store.entries.filter(entry => entry.id !== id)
@@ -78,26 +78,26 @@ export async function removeVoiceRecommendRecord(id: string): Promise<void> {
   await writeFile(file, JSON.stringify({ ...store, entries: next, updatedAt: new Date().toISOString() }, null, 2) + '\n', 'utf-8')
 }
 
-/** 单条推荐：候选条目字段 + LLM 给出的理由。 */
+/** One recommendation: the candidate entry fields plus the reason given by the LLM. */
 export type VoiceRecommendation = VendorVoiceEntry & { reason: string }
 
-/** 宿主依赖（与 prompt-enhance 相同的 seam）：
- *  settings 用于读取 agent-default-model；llm 是延迟取用的宿主 LLM 访问器。 */
+/** Host dependencies (the same seams as prompt-enhance):
+ *  settings reads agent-default-model; llm is the lazily fetched host LLM accessor. */
 export interface VoiceRecommendDeps {
   settings: { describe(options?: { redactSecrets?: boolean }): Array<{ ns: unknown; value?: unknown }> }
   llm?: () => unknown
 }
 
-/** 写入 LLM 提示的候选上限（超出部分在提示中说明，要求用户先缩小候选集）。 */
+/** Candidate cap written into the LLM prompt (the excess is noted in the prompt, asking the user to narrow the candidate set first). */
 export const MAX_CANDIDATES_IN_PROMPT = 80
-/** 候选描述的截断长度（超出以 … 结尾）。 */
+/** Truncation length for candidate descriptions (longer ones end with …). */
 const MAX_DESCRIPTION_CHARS = 400
-/** LLM 调用超时。 */
+/** LLM call timeout. */
 const RECOMMEND_TIMEOUT_MS = 45_000
-/** 输出 token 预算：默认模型多为推理模型，思考 token 计入输出，需留足预算。 */
+/** Output token budget: most default models are reasoning models and thinking tokens count toward output, so leave headroom. */
 const RECOMMEND_MAX_TOKENS = 8192
 
-/** 需求描述 + 候选池 → top-k 推荐（每条含 LLM 理由）。 */
+/** Requirement description + candidate pool → top-k recommendations (each with the LLM reason). */
 export async function recommendVoices(
   deps: VoiceRecommendDeps,
   requirement: string,
@@ -106,10 +106,10 @@ export async function recommendVoices(
 ): Promise<VoiceRecommendation[]> {
   const text = requirement.trim()
   if (text === '') {
-    throw new AudioGenError('需求描述为空，无法推荐音色', 'recommend-empty-requirement')
+    throw new AudioGenError('The requirement description is empty; cannot recommend voices', 'recommend-empty-requirement')
   }
   if (candidates.length === 0) {
-    throw new AudioGenError('候选音色池为空：请先确认渠道配置了音色库，或放宽筛选条件', 'recommend-no-candidates')
+    throw new AudioGenError('The candidate voice pool is empty: check that the channel has a voice library configured, or relax the filters', 'recommend-no-candidates')
   }
 
   const descriptor = (deps.settings.describe({ redactSecrets: true }) ?? [])
@@ -118,12 +118,12 @@ export async function recommendVoices(
   const provider = typeof value.provider === 'string' && value.provider.trim() !== '' ? value.provider.trim() : ''
   const model = typeof value.model === 'string' && value.model.trim() !== '' ? value.model.trim() : ''
   if (provider === '' || model === '') {
-    throw new AudioGenError('未找到 Agent 默认模型（agent-default-model）：请先在「设置 → 模型」中配置默认模型', 'no-default-model')
+    throw new AudioGenError('No agent default model found (agent-default-model): configure a default model in Settings → Models first', 'no-default-model')
   }
 
   const runtime = deps.llm?.() as { stream?: (options: unknown) => AsyncIterable<unknown> } | undefined
   if (runtime === undefined || runtime.stream === undefined) {
-    throw new AudioGenError('宿主 LLM 服务不可用（ctx.llm 未注册）', 'llm-unavailable')
+    throw new AudioGenError('The host LLM service is unavailable (ctx.llm is not registered)', 'llm-unavailable')
   }
 
   const messages = buildRecommendMessages(text, candidates, topK)
@@ -136,7 +136,7 @@ export async function recommendVoices(
     for await (const chunk of runtime.stream({
       provider,
       model,
-      // dsh-llm 的 Message.content 是 ContentBlock[]（如 [{ type: 'text', text }]），不是纯字符串。
+      // dsh-llm Message.content is a ContentBlock[] (e.g. [{ type: 'text', text }]), not a plain string.
       messages: [{ role: 'user', content: [{ type: 'text', text: messages.user }] }],
       system: messages.system,
       temperature: 0.2,
@@ -153,7 +153,7 @@ export async function recommendVoices(
         && record.reason.kind !== 'stop' && record.reason.kind !== undefined && terminalFailure === '') {
         const failure = record.reason.failure
         terminalFailure = typeof failure?.message === 'string' && failure.message.trim() !== ''
-          ? `${failure.message}${typeof failure.code === 'string' ? `（${failure.code}）` : ''}`
+          ? `${failure.message}${typeof failure.code === 'string' ? ` (${failure.code})` : ''}`
           : `stream ${record.reason.kind}`
       }
     }
@@ -164,24 +164,24 @@ export async function recommendVoices(
   const content = stripFences(output.trim())
   if (content === '') {
     if (terminalFailure !== '') {
-      throw new AudioGenError(`音色推荐失败：LLM 调用出错（${terminalFailure}）。请检查「设置 → 模型」的默认模型是否可用`, 'recommend-llm-error')
+      throw new AudioGenError(`Voice recommendation failed: the LLM call errored (${terminalFailure}). Check that the default model in Settings → Models is usable`, 'recommend-llm-error')
     }
-    throw new AudioGenError('模型未返回推荐内容：请检查「设置 → 模型」的默认模型是否可用（或稍后重试）', 'recommend-empty-result')
+    throw new AudioGenError('The model returned no recommendations: check that the default model in Settings → Models is usable (or retry later)', 'recommend-empty-result')
   }
 
   const recommendations = parseVoiceRecommendations(content, candidates, topK)
   if (recommendations.length === 0) {
-    throw new AudioGenError('模型返回的推荐未能匹配候选池：请重试，或先用语言/关键词等条件缩小候选范围', 'recommend-parse-failed')
+    throw new AudioGenError('The model recommendations did not match the candidate pool: retry, or narrow the candidates with language/keyword filters first', 'recommend-parse-failed')
   }
   return recommendations
 }
 
-/** 纯函数：解析 LLM 响应并把推荐校验为候选池成员；无效/编造 id 丢弃。
+/** Pure function: parse the LLM response and validate recommendations as pool members; invalid/invented ids are dropped.
  *
- * 兼容三种返回形态（模型并不总守 JSON）：
+ * Accepts three response shapes (models do not always follow JSON):
  *  1. JSON {"recommendations": [{"voice_id"|"voice_name": "...", "reason": "..."}]}
- *  2. JSON 数组 [{"voice_id": "..."}, ...] 或单对象 {"voice_id": "..."}
- *  3. 纯文本：按行/逗号/空白切分后，在候选池中做完全匹配（id 或 name，忽略大小写）
+ *  2. A JSON array [{"voice_id": "..."}, ...] or a single object {"voice_id": "..."}
+ *  3. Plain text: split by line/comma/whitespace, then exact-match in the candidate pool (id or name, case-insensitive)
  */
 export function parseVoiceRecommendations(
   content: string,
@@ -199,7 +199,7 @@ export function parseVoiceRecommendations(
     if (byId !== undefined) return byId
     const byName = candidates.find(candidate => candidate.name.toLowerCase() === needle.toLowerCase())
     if (byName !== undefined) return byName
-    // 宽松：候选 id 大小写不同、或名字带空格差异
+    // Lenient: candidate ids may differ in case, or names may differ in spacing
     const normalized = needle.toLowerCase().replace(/\s+/g, ' ')
     return candidates.find(candidate =>
       candidate.voice_id.toLowerCase() === normalized
@@ -230,12 +230,12 @@ export function parseVoiceRecommendations(
     }
   }
 
-  // 纯文本兜底 / JSON 未解析出足够的推荐时：优先子串匹配（按出现顺序），
-  // 再按切分 token 完全匹配，两者都做候选池校验。
+  // Plain-text fallback / when JSON did not yield enough recommendations: prefer substring matches (in order of appearance),
+  // then exact token matches; both are validated against the candidate pool.
   if (results.length < limit) {
     const flat = content.replace(/```[a-zA-Z]*/g, ' ')
     const lower = flat.toLowerCase()
-    // 1) 候选 id/name 整体出现在输出里（长名称不会被分词拆散）
+    // 1) A candidate id/name appears whole in the output (long names are not split by tokenization)
     const found = candidates
       .filter(candidate => {
         if (candidate.voice_id.length >= 3 && lower.includes(candidate.voice_id.toLowerCase())) return true
@@ -255,10 +255,10 @@ export function parseVoiceRecommendations(
       if (results.length >= limit) break
       push(candidate, '')
     }
-    // 2) 切分 token 完全匹配（英文名字被拆成单词时兜底）
+    // 2) Exact token match (fallback when an English name is split into words)
     if (results.length < limit) {
       const tokens = flat
-        .replace(/[{}[\],:;"'`\n，。！？、；：（）()【】《》]+/g, ' ')
+        .replace(/[{}[\],:;"'`\n\uFF0C\u3002\uFF01\uFF1F\u3001\uFF1B\uFF1A\uFF08\uFF09()\u3010\u3011\u300A\u300B]+/g, ' ')
         .split(/\s+/)
         .map(token => token.trim())
         .filter(token => token !== '')
@@ -271,14 +271,14 @@ export function parseVoiceRecommendations(
   return results
 }
 
-/** 构造推荐提示：系统（选角专家）+ 用户（需求 + 压缩候选 JSON）。 */
+/** Build the recommendation prompt: system (casting expert) + user (requirement + compact candidate JSON). */
 export function buildRecommendMessages(
   requirement: string,
   candidates: VendorVoiceEntry[],
   topK: number,
 ): { system: string; user: string } {
-  // 稳定优先：把带语义线索（语言/性别/年龄/口音/描述）的候选放前面，
-  // 让模型在前 80 条里能看到可判断的信息，而不是一堆无描述的自建音色。
+  // Stable-first: put candidates with semantic hints (language/gender/age/accent/description) in front so the model
+  // sees judgeable information within the first 80, rather than a pile of undescribed custom voices.
   const semantic = (entry: VendorVoiceEntry): boolean =>
     (entry.language !== undefined && entry.language !== '')
     || (entry.gender !== undefined && entry.gender !== '')
@@ -288,15 +288,15 @@ export function buildRecommendMessages(
   const ordered = [...candidates].sort((a, b) => (semantic(a) === semantic(b) ? 0 : semantic(a) ? -1 : 1))
   const shown = ordered.slice(0, MAX_CANDIDATES_IN_PROMPT)
   const note = candidates.length > shown.length
-    ? `（注意：共 ${candidates.length} 条候选，仅展示前 ${shown.length} 条，其余候选未展示，请只从展示列表中挑选，或先用筛选条件缩小候选集。）`
+    ? ` (note: ${candidates.length} candidates in total, only the first ${shown.length} are shown; the rest are not displayed, so pick only from the shown list or narrow the candidate set with filters first.)`
     : ''
   const system = [
-    '你是资深配音选角专家。根据用户描述的需求，从候选音色列表中挑选最合适的音色。',
-    '要求：',
-    '1. 只从候选列表中选，voice_id 必须与候选完全一致，不得编造。如果候选只有音色名没有语义字段，请结合名字里的语言/性别/年龄线索判断（如 Male_Young_、Chinese (Mandarin)_ 前缀）。',
-    '2. 综合考虑语言、性别、年龄感、音色气质与需求的匹配度，以及配音用途（旁白/角色/广告/游戏等）。',
-    `3. 只输出一个 JSON 对象：{"recommendations": [{"voice_id": "候选中的精确 voice_id", "reason": "简短中文理由"}]}，最多 ${Math.max(1, Math.floor(topK))} 条，按推荐优先级排序；候选的 voice_id 与 voice_name 可能相同或不同，一律用 voice_id 字段。`,
-    '4. 同需求下避免推荐多个明显同质的音色；不要输出 JSON 以外的任何文字。',
+    'You are a senior dubbing/casting expert. From the candidate voice list, pick the voices that best match the requirement described by the user.',
+    'Requirements:',
+    '1. Pick only from the candidate list; voice_id must exactly match a candidate and must never be invented. If candidates only carry voice names without semantic fields, judge from language/gender/age hints in the name (e.g. Male_Young_ or Chinese (Mandarin)_ prefixes).',
+    '2. Weigh language, gender, perceived age and timbre character against the requirement, and the dubbing use case (narration/character/ad/game, etc.).',
+    `3. Output only one JSON object: {"recommendations": [{"voice_id": "exact voice_id from the candidates", "reason": "short reason"}]}, at most ${Math.max(1, Math.floor(topK))} entries, ordered by recommendation priority; a candidate voice_id and voice_name may be identical or different — always use the voice_id field.`,
+    '4. For the same requirement avoid recommending several clearly homogeneous voices; output nothing besides the JSON.',
   ].join('\n')
   const compact = shown.map(entry => ({
     voice_id: entry.voice_id,
@@ -310,13 +310,13 @@ export function buildRecommendMessages(
     age: entry.age ?? null,
     category: entry.category ?? null,
     use_case: entry.use_case ?? null,
-    // 官方详细标签：ElevenLabs descriptive（serious/calm/whispery…）与 labels 全量键值
+    // Official detail labels: ElevenLabs descriptive (serious/calm/whispery…) and the full labels key-values
     descriptive: entry.descriptive ?? null,
     labels: entry.labels ?? null,
     description: truncate(entry.description, MAX_DESCRIPTION_CHARS),
     has_preview: entry.preview_url !== undefined && entry.preview_url !== '',
   }))
-  const user = `需求：${requirement}\n\n候选音色（共 ${shown.length} 条）：\n${JSON.stringify(compact, null, 1)}\n${note}`
+  const user = `Requirement: ${requirement}\n\nCandidate voices (${shown.length} total):\n${JSON.stringify(compact, null, 1)}\n${note}`
   return { system, user }
 }
 
@@ -325,14 +325,14 @@ function truncate(value: string | undefined, limit: number): string | null {
   return value.length <= limit ? value : `${value.slice(0, limit - 1)}…`
 }
 
-/** 去掉模型可能包裹的 ``` 代码围栏。 */
+/** Strip any ``` code fences the model may have wrapped around the text. */
 export function stripFences(value: string): string {
   if (value === '') return value
   const withoutFence = value.replace(/^```[a-zA-Z]*\s*\n?/, '').replace(/\n?```\s*$/, '')
   return withoutFence.trim()
 }
 
-/** 宽松 JSON 解析：整体失败时尝试提取第一个 { 到最后一个 }。 */
+/** Lenient JSON parsing: when parsing the whole text fails, try extracting from the first { to the last }. */
 function loadJsonLoose(content: string): unknown {
   const text = stripFences(content)
   try {

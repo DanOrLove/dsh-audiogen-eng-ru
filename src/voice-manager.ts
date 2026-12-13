@@ -29,9 +29,9 @@ export interface VendorVoiceEntry {
   age?: string
   use_case?: string
   category?: string
-  /** 厂商返回的完整标签（ElevenLabs labels 原样保留）。 */
+  /** Full labels returned by the vendor (ElevenLabs labels kept verbatim). */
   labels?: Record<string, string>
-  /** ElevenLabs descriptive 标签（如 serious / calm / whispery）。 */
+  /** ElevenLabs descriptive labels (e.g. serious / calm / whispery). */
   descriptive?: string
   description?: string
   preview_url?: string
@@ -176,7 +176,7 @@ async function postJson(url: string, apiKey: string, body: unknown): Promise<unk
 
 function normalizeMiniMax(voice: Record<string, unknown>, source: 'system' | 'custom'): VendorVoiceEntry {
   const voiceId = String(voice.voice_id ?? '').trim()
-  const description = asStringList(voice.description).join('；') || undefined
+  const description = asStringList(voice.description).join('; ') || undefined
   const language = languageFromMiniMaxId(voiceId)
   return {
     provider: 'minimax',
@@ -199,7 +199,7 @@ async function listMiniMax(channel: AudioChannel): Promise<ListVoicesResult> {
   }
   if (payload.base_resp?.status_code !== undefined && payload.base_resp.status_code !== 0) {
     throw new Error(
-      `MiniMax get_voice 失败：${payload.base_resp.status_msg ?? `status ${payload.base_resp.status_code}`}`,
+      `MiniMax get_voice failed: ${payload.base_resp.status_msg ?? `status ${payload.base_resp.status_code}`}`,
     )
   }
   const entries: VendorVoiceEntry[] = []
@@ -236,8 +236,8 @@ function normalizeElevenLabs(
   }
   const description = pick('description')
   const name = String(voice.name ?? voiceId).trim() || voiceId
-  // 官方 labels 原样保留（accent/gender/age/use_case/descriptive 及任意自定义键），
-  // 推荐/选角/回看时都能看到厂商对每个音色的说明标签；键值只保留非空字符串。
+  // Vendor labels are kept verbatim (accent/gender/age/use_case/descriptive and any custom keys), so
+  // recommendations/casting/lookups all show the vendor's label for each voice; only non-empty string values are kept.
   const keptLabels: Record<string, string> = {}
   for (const [key, value] of Object.entries(labels ?? {})) {
     if (typeof value === 'string' && value.trim() !== '') keptLabels[key] = value
@@ -279,7 +279,7 @@ async function listElevenLabs(channel: AudioChannel, options: ListVoicesOptions)
       if (entry.voice_id !== '') entries.push(entry)
     }
   } catch (error) {
-    failures.push(`自有音色：${error instanceof Error ? error.message : String(error)}`)
+    failures.push(`Owned voices: ${error instanceof Error ? error.message : String(error)}`)
   }
 
   // 2. Community library (/v1/shared-voices, up to 3 pages) — read-only.
@@ -313,13 +313,13 @@ async function listElevenLabs(channel: AudioChannel, options: ListVoicesOptions)
       if (payload.has_more !== true || voices.length === 0) break
     }
   } catch (error) {
-    failures.push(`共享音色库：${error instanceof Error ? error.message : String(error)}`)
+    failures.push(`Shared voice library: ${error instanceof Error ? error.message : String(error)}`)
   }
 
   if (entries.length === 0 && failures.length > 0) {
     const gatewayHint = gatewayVoiceLibraryHint(failures)
     throw new Error(
-      `ElevenLabs 音色列表拉取失败：${failures.join('；').slice(0, 300)}${gatewayHint}`,
+      `Failed to fetch the ElevenLabs voice list: ${failures.join('; ').slice(0, 300)}${gatewayHint}`,
     )
   }
   // Owned voices come first and shadow shared ones with the same id.
@@ -330,7 +330,7 @@ async function listElevenLabs(channel: AudioChannel, options: ListVoicesOptions)
     seen.add(entry.voice_id)
     deduped.push(entry)
   }
-  const note = failures.length === 0 ? undefined : `部分端点失败（已忽略）：${failures.join('；').slice(0, 300)}${gatewayVoiceLibraryHint(failures)}`
+  const note = failures.length === 0 ? undefined : `Some endpoints failed (ignored): ${failures.join('; ').slice(0, 300)}${gatewayVoiceLibraryHint(failures)}`
   return {
     vendor: 'elevenlabs',
     voices: deduped,
@@ -340,13 +340,13 @@ async function listElevenLabs(channel: AudioChannel, options: ListVoicesOptions)
 }
 
 /**
- * Gateway (new-api 类) 通常不映射 ElevenLabs 音色库端点，其响应是
- * 404/Invalid URL。把这种失败翻译成可操作的建议，而不是一份原始 JSON。
+ * Gateways (new-api style) usually do not map the ElevenLabs voice-library endpoints and respond with
+ * 404/Invalid URL. Turn that failure into actionable advice instead of raw JSON.
  */
 function gatewayVoiceLibraryHint(failures: string[]): string {
   const raw = failures.join(' ').toLowerCase()
   if (!raw.includes('404') && !raw.includes('invalid url') && !raw.includes('not found')) return ''
-  return '。该渠道网关未提供 ElevenLabs 音色库端点（/v1/voices、/v1/shared-voices）：生成可用，但浏览/删除音色需要配置官方 API 地址 https://api.elevenlabs.io 的渠道'
+  return '. This channel\'s gateway does not provide the ElevenLabs voice-library endpoints (/v1/voices, /v1/shared-voices): generation works, but browsing/deleting voices requires a channel configured with the official API URL https://api.elevenlabs.io'
 }
 
 // ------------------------------------------------------ public surface
@@ -355,11 +355,11 @@ export async function listVendorVoices(
   channel: AudioChannel,
   options: ListVoicesOptions = {},
 ): Promise<ListVoicesResult> {
-  if (channel.apiUrl.trim() === '') throw new Error('渠道未配置 API 地址')
-  if (channel.apiKey.trim() === '') throw new Error('渠道未配置 API 密钥')
+  if (channel.apiUrl.trim() === '') throw new Error('Channel has no API URL configured')
+  if (channel.apiKey.trim() === '') throw new Error('Channel has no API key configured')
   if (!supportsVoiceManagement(channel)) {
     throw new Error(
-      `当前渠道「${channel.name}」不提供厂商音色管理接口：仅 MiniMax 与 ElevenLabs 支持音色浏览/删除`,
+      `Channel "${channel.name}" does not provide a vendor voice-management API: only MiniMax and ElevenLabs support voice browsing/deletion`,
     )
   }
   if (isMiniMax(channel)) {
@@ -381,10 +381,10 @@ export async function listVendorVoices(
 }
 
 /**
- * listVendorVoices 的网关友好版本：聚合网关（new-api 等）通常只代理生成接口、
- * 不映射 /v1/voices 与 /v1/shared-voices，此时把「渠道配置的音色目录」
- * （channel.models 的 alias 列表）作为候选池，保证音色浏览/推荐/选角仍可用。
- * 返回条目的 source 为 `configured`（只读、无试听、无性别/年龄元数据）。
+ * Gateway-friendly version of listVendorVoices: aggregating gateways (new-api etc.) usually proxy only the
+ * generation endpoints and do not map /v1/voices or /v1/shared-voices. In that case the channel's configured
+ * voice catalog (the alias list of channel.models) becomes the candidate pool so voice browsing/recommendation/
+ * casting still work. Returned entries have source `configured` (read-only, no preview, no gender/age metadata).
  */
 export async function listVendorVoicesWithFallback(
   channel: AudioChannel,
@@ -407,7 +407,7 @@ export async function listVendorVoicesWithFallback(
     return {
       vendor: channel.preset || 'custom',
       ...applyFilter(entries, options),
-      note: `音色库接口不可用（${reason.slice(0, 160)}）。已回退为渠道配置的音色目录（${entries.length} 个）：只能按名称选择，无试听与语言/性别/年龄元数据；配一个官方 API 地址（如 https://api.elevenlabs.io）的渠道可获得完整音色库`,
+      note: `Voice-library API unavailable (${reason.slice(0, 160)}). Fell back to the channel's configured voice catalog (${entries.length} entries): name-only selection, no preview and no language/gender/age metadata; a channel configured with an official API URL (e.g. https://api.elevenlabs.io) provides the full voice library`,
     }
   }
 }
@@ -417,17 +417,17 @@ export async function deleteVendorVoice(channel: AudioChannel, voiceId: string):
   voice_id: string
   deleted: true
 }> {
-  if (channel.apiUrl.trim() === '') throw new Error('渠道未配置 API 地址')
-  if (channel.apiKey.trim() === '') throw new Error('渠道未配置 API 密钥')
+  if (channel.apiUrl.trim() === '') throw new Error('Channel has no API URL configured')
+  if (channel.apiKey.trim() === '') throw new Error('Channel has no API key configured')
   const id = voiceId.trim()
-  if (id === '') throw new Error('voice_id 不能为空')
+  if (id === '') throw new Error('voice_id must not be empty')
 
   if (isMiniMax(channel)) {
     // Guard: only custom voices (voice_cloning/voice_generation) are deletable.
     const listed = await listMiniMax(channel)
     const known = listed.voices.find(entry => entry.voice_id === id)
     if (known !== undefined && known.source === 'system') {
-      throw new Error(`MiniMax 系统预置音色「${id}」为只读，不能删除（仅自定义音色可删）`)
+      throw new Error(`MiniMax system voice "${id}" is read-only and cannot be deleted (only custom voices can be deleted)`)
     }
     const base = baseUrl(channel.apiUrl).replace(/\/v1$/i, '')
     const payload = await postJson(`${base}/v1/delete_voice`, channel.apiKey, {
@@ -436,7 +436,7 @@ export async function deleteVendorVoice(channel: AudioChannel, voiceId: string):
     }) as { base_resp?: { status_code?: number; status_msg?: string } }
     if (payload.base_resp?.status_code !== undefined && payload.base_resp.status_code !== 0) {
       throw new Error(
-        `MiniMax delete_voice 失败：${payload.base_resp.status_msg ?? `status ${payload.base_resp.status_code}`}`,
+        `MiniMax delete_voice failed: ${payload.base_resp.status_msg ?? `status ${payload.base_resp.status_code}`}`,
       )
     }
     return { vendor: 'minimax', voice_id: id, deleted: true }
@@ -457,18 +457,18 @@ export async function deleteVendorVoice(channel: AudioChannel, voiceId: string):
       checkFailed = true
     }
     if (!checkFailed && !owned) {
-      throw new Error(`ElevenLabs 音色「${id}」不是账户自有音色（共享库/官方音色只读），不能删除`)
+      throw new Error(`ElevenLabs voice "${id}" is not owned by the account (shared/official voices are read-only) and cannot be deleted`)
     }
     const response = await fetch(`${base}/voices/${encodeURIComponent(id)}`, { method: 'DELETE', headers })
     if (!response.ok) {
       const text = await response.text().catch(() => '')
-      throw new Error(`ElevenLabs 删除失败（HTTP ${response.status}）${text === '' ? '' : `：${text.slice(0, 300)}`}`)
+      throw new Error(`ElevenLabs deletion failed (HTTP ${response.status})${text === '' ? '' : `: ${text.slice(0, 300)}`}`)
     }
     return { vendor: 'elevenlabs', voice_id: id, deleted: true }
   }
 
   throw new Error(
-    `当前渠道「${channel.name}」不提供厂商音色管理接口：仅 MiniMax 与 ElevenLabs 支持音色浏览/删除`,
+    `Channel "${channel.name}" does not provide a vendor voice-management API: only MiniMax and ElevenLabs support voice browsing/deletion`,
   )
 }
 
@@ -488,7 +488,7 @@ export function serverFilterNote(filters?: SharedVoiceFilters): string | undefin
     .filter(([, value]) => value !== undefined && value !== false)
     .map(([key]) => key)
   return set.length === 0 ? undefined
-    : `MiniMax 无服务端筛选端点：${set.join(', ')} 仅在本地按已有字段兜底过滤`
+    : `MiniMax has no server-side filter endpoint: ${set.join(', ')} are applied only as a local fallback over the available fields`
 }
 
 function applyFilter(

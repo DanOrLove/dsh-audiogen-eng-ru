@@ -18,7 +18,7 @@ export interface GenerateResponse {
   historyError?: string
   /** Resource-library entries created by the generation (auto-save). */
   resources?: Array<{ id: string; name: string; type: string }>
-  /** 引擎兜底提示（如：未提供歌词时按纯音乐生成）。 */
+  /** Engine fallback note (e.g. generated as instrumental because no lyrics were provided). */
   note?: string
   code?: string
   message?: string
@@ -41,12 +41,12 @@ export class AudiogenApi {
     return body
   }
 
-  /** 取消进行中的任务：宿主侧中断全部在途上游调用，剩余模型跳过。 */
+  /** Cancel an in-flight task: the host aborts every in-flight upstream call and skips the remaining models. */
   async cancelTask(taskId: string): Promise<void> {
     await postJson(TASK_API.cancel, { taskId }).catch(() => { /* best-effort */ })
   }
 
-  /** 提示词增强（复用 Agent 默认模型）。 */
+  /** Prompt enhance (reuses the agent default model). */
   async enhancePrompt(prompt: string, mode: string): Promise<{ ok: boolean; enhanced?: string; code?: string; message?: string }> {
     const response = await postJson(ENHANCE_API, { prompt, mode })
     const body = await response.json() as { ok?: boolean; enhanced?: string; code?: string; message?: string }
@@ -59,7 +59,7 @@ export class AudiogenApi {
     return body.ok === true ? (body.history ?? []) : []
   }
 
-  /** 删除一条历史记录（返回删后的列表）。 */
+  /** Delete one history record (returns the remaining list). */
   async removeHistory(id: string): Promise<HistoryEntry[]> {
     const response = await postJson(HISTORY_API.remove, { id })
     const body = await response.json() as { ok?: boolean; history?: HistoryEntry[] }
@@ -94,7 +94,7 @@ export class AudiogenApi {
     return { ok: body.ok === true }
   }
 
-  /** 厂商音色浏览/筛选（MiniMax / ElevenLabs）。 */
+  /** Vendor voice browse/filter (MiniMax / ElevenLabs). */
   async voiceList(request: VoicesListRequest): Promise<{
     ok: boolean
     vendor?: string
@@ -128,28 +128,28 @@ export class AudiogenApi {
     }
   }
 
-  /** 读取最近 N 条 AI 音色推荐记录（面板与 Agent 共用）。 */
+  /** Read the latest N AI voice recommendation records (shared by the panel and the agent). */
   async voiceRecommendHistory(limit = 20): Promise<{ ok: boolean; entries?: VoiceRecommendRecord[]; message?: string }> {
     const response = await postJson(VOICES_API.recommendHistory.list, { limit })
     const body = await response.json() as { ok?: boolean; entries?: VoiceRecommendRecord[]; message?: string }
     return { ok: body.ok === true, ...(body.entries === undefined ? {} : { entries: body.entries }), ...(body.message === undefined ? {} : { message: body.message }) }
   }
 
-  /** 删除一条 AI 音色推荐记录。 */
+  /** Delete one AI voice recommendation record. */
   async voiceRecommendHistoryRemove(id: string): Promise<{ ok: boolean; message?: string }> {
     const response = await postJson(VOICES_API.recommendHistory.remove, { id })
     const body = await response.json() as { ok?: boolean; message?: string }
     return { ok: body.ok === true, ...(body.message === undefined ? {} : { message: body.message }) }
   }
 
-  /** 删除厂商音色（不可逆；confirm=true 必须）。 */
+  /** Delete a vendor voice (irreversible; confirm=true is required). */
   async voiceDelete(request: VoicesDeleteRequest): Promise<{ ok: boolean; message?: string; code?: string }> {
     const response = await postJson(VOICES_API.delete, request)
     const body = await response.json() as { ok?: boolean; message?: string; code?: string }
     return { ok: body.ok === true, ...(body.message === undefined ? {} : { message: body.message }), ...(body.code === undefined ? {} : { code: body.code }) }
   }
 
-  /** 按需求描述（prompt）用 Agent 默认模型推荐音色（MiniMax / ElevenLabs）。 */
+  /** Recommend voices for a requirement description with the agent default model (MiniMax / ElevenLabs). */
   async voiceRecommend(request: VoicesRecommendRequest): Promise<{
     ok: boolean
     vendor?: string

@@ -30,7 +30,7 @@ export const ENHANCE_API = '/api/dsh-audiogen/prompt/enhance' as const
 /** Host-mediated built-in provider catalog (channels the user can instantiate). */
 export const PRESETS_API = '/api/dsh-audiogen/presets' as const
 
-/** LLM 模型目录：提示词增强模型的候选（来自「设置 → 模型」各提供方）。 */
+/** LLM model catalog: candidates for the prompt-enhance model (from the Settings → Models providers). */
 export const LLM_MODELS_API = '/api/dsh-audiogen/llm/models' as const
 
 /** Host-mediated model/voice discovery endpoint. */
@@ -49,20 +49,20 @@ export const VOICES_API = {
   },
 } as const
 
-/** 一条已记录的 AI 音色推荐结果（面板与 Agent 共用同一存储）。 */
+/** A recorded AI voice-recommendation result (the panel and the agent share the same storage). */
 export interface VoiceRecommendRecord {
   id: string
   createdAt: number
-  /** 渠道展示名（如 MiniMax / ElevenLabs）。 */
+  /** Channel display name (e.g. MiniMax / ElevenLabs). */
   channel: string
-  /** 渠道 id（「用此音色生成」时切换目标渠道用）。 */
+  /** Channel id (used by "Generate with this voice" to switch the target channel). */
   channel_id?: string
   vendor: string
   requirement: string
-  /** 候选池大小（推荐时）。 */
+  /** Candidate pool size (at recommendation time). */
   candidate_count: number
   top_k: number
-  /** 推荐时使用的筛选条件（language/keyword/use_case/accent… 快照）。 */
+  /** Filters used for the recommendation (language/keyword/use_case/accent… snapshot). */
   filters?: Record<string, string | boolean>
   recommendations: Array<{
     voice_id: string
@@ -76,9 +76,9 @@ export interface VoiceRecommendRecord {
     age?: string
     use_case?: string
     category?: string
-    /** 厂商返回的完整标签（ElevenLabs shared-voices labels 原样保留）。 */
+    /** Full labels returned by the vendor (ElevenLabs shared-voices labels kept verbatim). */
     labels?: Record<string, string>
-    /** ElevenLabs descriptive 标签（如 serious / calm / whispery），选角排序参考。 */
+    /** ElevenLabs descriptive labels (e.g. serious / calm / whispery), used for casting ranking. */
     descriptive?: string
     description?: string
     preview_url?: string
@@ -101,9 +101,9 @@ export interface VoiceEntry {
   age?: string
   use_case?: string
   category?: string
-  /** 厂商返回的完整标签（ElevenLabs labels 原样保留）。 */
+  /** Full labels returned by the vendor (ElevenLabs labels kept verbatim). */
   labels?: Record<string, string>
-  /** ElevenLabs descriptive 标签（如 serious / calm / whispery）。 */
+  /** ElevenLabs descriptive labels (e.g. serious / calm / whispery). */
   descriptive?: string
   description?: string
   preview_url?: string
@@ -139,15 +139,15 @@ export interface VoicesDeleteRequest {
   confirm: boolean
 }
 
-/** Prompt-based recommendation request: 需求描述 + 可选的候选池缩小条件。 */
+/** Prompt-based recommendation request: a requirement description plus optional candidate-pool narrowing filters. */
 export interface VoicesRecommendRequest extends VoicesListRequest {
-  /** 自然语言需求描述（如「17岁清亮甜美的少女音，适合活泼女主角」）。 */
+  /** Natural-language requirement (e.g. "clear, sweet 17-year-old female voice for a lively heroine"). */
   requirement: string
-  /** 推荐条数（1-10，默认 5）。 */
+  /** Number of recommendations (1-10, default 5). */
   top_k?: number
 }
 
-/** 单条推荐：音色条目 + LLM 理由（复用 VoiceEntry 形状以便前端直接渲染/复用）。 */
+/** One recommendation: a voice entry plus the LLM's reason (reuses the VoiceEntry shape so the frontend can render/reuse it directly). */
 export interface VoiceRecommendation extends VoiceEntry {
   reason: string
 }
@@ -208,15 +208,15 @@ export interface ModelMapping {
   category?: AudioModelCategory
 }
 
-/** 一个「设置 → 模型」中的 LLM 候选模型（提示词增强模型下拉用）。 */
+/** An LLM candidate model from Settings → Models (for the prompt-enhance model dropdown). */
 export interface LlmModelOption {
-  /** 提供方路由（如 deepseek-official / google）。 */
+  /** Provider route (e.g. deepseek-official / google). */
   provider: string
-  /** 提供方展示名（如 DeepSeek / google）。 */
+  /** Provider display name (e.g. DeepSeek / google). */
   providerName: string
-  /** 模型 id（上游型号，如 deepseek-v4-flash-vision-exp）。 */
+  /** Model id (upstream model, e.g. deepseek-v4-flash-vision-exp). */
   id: string
-  /** 模型展示名。 */
+  /** Model display name. */
   name: string
 }
 
@@ -269,21 +269,21 @@ export interface GenerateAudioRequest {
   speed?: number
   /** Requested duration in seconds (music/sfx). */
   duration?: number
-  /** MiniMax 音乐生成歌词；music-3.0 / music-cover 在非纯音乐模式下必填。 */
+  /** MiniMax music lyrics; required for music-3.0 / music-cover unless instrumental. */
   lyrics?: string
-  /** MiniMax 是否生成纯音乐（无歌词/人声）；true 时 lyrics 可为空。 */
+  /** Whether MiniMax generates instrumental music (no lyrics/vocals); when true, lyrics may be empty. */
   isInstrumental?: boolean
-  /** ElevenLabs 音效：生成无缝循环音效（loop，仅 eleven_text_to_sound_v2）。 */
+  /** ElevenLabs SFX: generate a seamless looping sound (loop, eleven_text_to_sound_v2 only). */
   loop?: boolean
-  /** ElevenLabs 音效：提示词影响度 0-1（prompt_influence，默认 0.3）。 */
+  /** ElevenLabs SFX: prompt influence 0-1 (prompt_influence, default 0.3). */
   promptInfluence?: number
-  /** Stable Audio 随机种子（seed，0.4.134967294，默认 0=随机）。 */
+  /** Stable Audio random seed (seed, 0-4294967294, default 0 = random). */
   seed?: number
-  /** Stable Audio 采样步数（steps，按模型收敛：stable-audio-2: 30-100；2.5/3: 4-8）。 */
+  /** Stable Audio sampling steps (model-dependent: stable-audio-2: 30-100; 2.5/3: 4-8). */
   steps?: number
-  /** Stable Audio 提示词遵循度（cfg_scale 1-25；stable-audio-2 默认 7，2.5/3 默认 1）。 */
+  /** Stable Audio prompt adherence (cfg_scale 1-25; stable-audio-2 default 7, 2.5/3 default 1). */
   cfgScale?: number
-  /** Output format. MiniMax mp3/wav/pcm; ElevenLabs 音效为编码名 mp3/pcm/ulaw/alaw/opus（与采样率、码率组合为 output_format）。 */
+  /** Output format. MiniMax mp3/wav/pcm; ElevenLabs SFX is a codec name mp3/pcm/ulaw/alaw/opus (combined with sample rate and bitrate into output_format). */
   format?: string
   /** Channel this request targets (host falls back to default). */
   channelId?: string
@@ -291,41 +291,41 @@ export interface GenerateAudioRequest {
   channel?: string
   /** Upstream model id actually sent (host-filled from alias mapping). */
   upstream?: string
-  /** 客户端任务 id：宿主按 taskId 聚合 AbortController 支持真取消。 */
+  /** Client task id: the host aggregates AbortControllers by taskId to support real cancellation. */
   taskId?: string
 
-  // ---- MiniMax TTS 专属字段（其他厂商渠道忽略）——————
-  /** MiniMax 音色情绪，如 happy/sad/angry/nervous/fearful/bored；默认按音色自身。 */
+  // ---- MiniMax TTS-specific fields (other vendor channels ignore them) ----
+  /** MiniMax voice emotion, e.g. happy/sad/angry/nervous/fearful/bored; defaults to the voice's own. */
   emotion?: string
-  /** MiniMax 音量，范围 0-10，默认 1。 */
+  /** MiniMax volume, range 0-10, default 1. */
   vol?: number
-  /** MiniMax 音调偏移（半音），范围 -12~12，默认 0。 */
+  /** MiniMax pitch shift (semitones), range -12..12, default 0. */
   pitch?: number
-  /** MiniMax 文本归一化处理开关（默认 true）。 */
+  /** MiniMax text normalization toggle (default true). */
   textNormalization?: boolean
-  /** MiniMax 数学公式朗读开关（默认 false）。 */
+  /** MiniMax math-formula reading toggle (default false). */
   latexRead?: boolean
-  /** MiniMax 发音词典 tone 条目，元素形如 "处理/(chu3)(li3)" 或 "危险/dangerous"。 */
+  /** MiniMax pronunciation-dictionary tone entries, elements like "word/(chu3)(li3)" (word with toned pinyin) or "word/dangerous" (word plus a foreign pronunciation). */
   pronunciationTone?: string[]
-  /** MiniMax 采样率：16000/24000/32000/44100，默认 32000（audio_setting.sample_rate）；ElevenLabs 音效为 8000-48000（与格式/码率组合为 output_format）。 */
+  /** MiniMax sample rate: 16000/24000/32000/44100, default 32000 (audio_setting.sample_rate); ElevenLabs SFX uses 8000-48000 (combined with format/bitrate into output_format). */
   sampleRate?: number
-  /** MiniMax 码率（bps）：64000-320000，默认 128000；ElevenLabs 音效码率（kbps）：32/48/64/96/128/192（与格式/采样率组合为 output_format）。 */
+  /** MiniMax bitrate (bps): 64000-320000, default 128000; ElevenLabs SFX bitrate (kbps): 32/48/64/96/128/192 (combined with format/sample rate into output_format). */
   bitrate?: number
-  /** MiniMax 声道数：1 或 2，默认 1。 */
+  /** MiniMax channel count: 1 or 2, default 1. */
   audioChannel?: number
-  /** MiniMax 强制 CBR 编码（avoid VBR），默认 false。 */
+  /** MiniMax force CBR encoding (avoid VBR), default false. */
   forceCbr?: boolean
-  /** MiniMax 字幕开关：true 时响应携带字幕内容/文件。 */
+  /** MiniMax subtitle toggle: when true the response carries subtitle text/files. */
   subtitleEnable?: boolean
-  /** MiniMax AIGC 水印开关。 */
+  /** MiniMax AIGC watermark toggle. */
   aigcWatermark?: boolean
-  /** MiniMax 语言增强（language_boost），如"中英混读"，按模型支持情况。 */
+  /** MiniMax language boost (language_boost), e.g. "Chinese-English", depending on model support. */
   languageBoost?: string
-  /** MiniMax 变声参数（voice_modify，speech-2.8 等支持）。 */
+  /** MiniMax voice-modification parameters (voice_modify, supported by speech-2.8 and newer). */
   voiceModify?: { pitch?: number; intensity?: number; timbre?: number; soundEffects?: string }
-  /** MiniMax 双音色混合权重（timbre_weights）。 */
+  /** MiniMax dual-voice blend weights (timbre_weights). */
   timbreWeights?: Array<{ voiceId: string; weight: number }>
-  /** 生成完成后自动保存到资源库（面板勾选；宿主还会并入 autoSaveToLibrary 设置）。 */
+  /** Save to the library automatically after generation (panel checkbox; the host also merges in the autoSaveToLibrary setting). */
   saveToLibrary?: boolean
 }
 
@@ -382,7 +382,7 @@ export interface HistoryEntry {
   speed?: number
   duration?: number
   format?: string
-  /** 音色设计的试听文本（voice_design）。 */
+  /** Voice-design preview text (voice_design). */
   previewText?: string
   audio: HistoryAudioRef[]
   channelId?: string
@@ -403,7 +403,7 @@ export interface HistoryEntryInput {
   speed?: number
   duration?: number
   format?: string
-  /** 音色设计的试听文本（voice_design）。 */
+  /** Voice-design preview text (voice_design). */
   previewText?: string
   audio: GeneratedAudio[]
   channelId?: string
@@ -445,7 +445,7 @@ export interface LibraryProvenance {
   voice?: string
   /** voiceId returned by the provider (voice_design). */
   voiceId?: string
-  /** 音色设计的试听文本（voice_design）。 */
+  /** Voice-design preview text (voice_design). */
   previewText?: string
   /** Full resolved generation-request snapshot (no secrets). */
   params?: Record<string, unknown>
@@ -515,8 +515,8 @@ export interface AudiogenConfig {
   defaultChannelId?: string
   /** Optional default voice/model alias for quick generation. */
   defaultModel?: string
-  /** 生成完成后自动加入资源库（面板与 Agent 生成均生效；单次可取消勾选）。 */
+  /** Add to the library automatically after generation (applies to panel and agent generation; can be unchecked per run). */
   autoSaveToLibrary?: boolean
-  /** 最大并发生成数（同时打到上游的请求数，含对比任务内多模型）。默认 5。 */
+  /** Max concurrent generations (requests in flight to upstream, including the models of a comparison task). Default 5. */
   maxConcurrentGenerations?: number
 }

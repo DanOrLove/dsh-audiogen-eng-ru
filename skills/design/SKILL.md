@@ -1,24 +1,24 @@
 ---
 name: dsh-audiogen-voice-design
-description: DSH AI 音频插件（dsh-audiogen）的音色设计技能：调用 generate_audio(mode=voice_design) 并指定厂商/渠道——MiniMax（POST /v1/voice_design，prompt + preview_text）或 ElevenLabs（POST /v1/text-to-voice/design，voice_description + 试听文本 100-1000 字符，过短自动生成；返回 previews[].audio_base_64 与 generated_voice_id 供后续 TTS 复用）。
-whenToUse: 用户请求设计/创建新音色、音色试听，或触发 /audio:design 时使用。
+description: Voice-design skill of the DSH AI audio plugin (dsh-audiogen): call generate_audio(mode=voice_design) and choose a vendor/channel — MiniMax (POST /v1/voice_design, prompt + preview_text) or ElevenLabs (POST /v1/text-to-voice/design, voice_description + preview text of 100-1000 characters, auto-generated when too short; returns previews[].audio_base_64 and generated_voice_id for later TTS reuse).
+whenToUse: Use when the user asks to design/create a new voice, preview a voice, or triggers /audio:design.
 ---
-# 音色/音效设计
+# Voice / sound-effect design
 
-## 触发
-- `/audio:design <描述>`
+## Triggers
+- `/audio:design <description>`
 
-## 用途
-- 帮助用户把音色或音效需求细化成可复用的描述，供后续 TTS/music/sfx 生成。
-- 输出不建议直接生成音频，而是给出音色参数建议和可用的模型/音色清单。
+## Purpose
+- Help the user refine a voice or sound-effect requirement into a reusable description for later TTS/music/sfx generation.
+- The output does not generate audio directly; it provides voice-parameter suggestions and the available model/voice list.
 
-## 面板/工具的音色设计（voice_design）
-- 渠道支持：MiniMax（POST /v1/voice_design，prompt + preview_text）与 ElevenLabs（POST /v1/text-to-voice/design）。
-- MiniMax 参数：`prompt`（音色描述）、`preview_text`（试听文本，任意长度）。
-- ElevenLabs 参数：`voice_description`（音色描述）；试听文本 `preview_text` 需 100-1000 字符，过短时自动 `auto_generate_text`；响应含 `previews[].audio_base_64` 与 `generated_voice_id`（可后续在 TTS 中复用该 voice_id）。
-- 面板音色设计模式顶部可切换「厂商 / 渠道」。
+## Voice design in the panel/tool (voice_design)
+- Supported channels: MiniMax (POST /v1/voice_design, prompt + preview_text) and ElevenLabs (POST /v1/text-to-voice/design).
+- MiniMax parameters: `prompt` (voice description), `preview_text` (preview text, any length).
+- ElevenLabs parameters: `voice_description` (voice description); the preview text `preview_text` must be 100-1000 characters; when too short `auto_generate_text` is used; the response contains `previews[].audio_base_64` and `generated_voice_id` (that voice_id can be reused in TTS later).
+- The top of the panel's voice-design mode lets you switch "Vendor / Channel".
 
-## 流程
-1. 询问目标风格、音域、情绪、适用场景。
-2. 生成结构化的音色描述（如温暖复古合成器、未来感 UI 提示音）。
-3. 在后续生成中复用该描述，必要时通过 `generate_audio`（mode=voice_design）试听。
+## Flow
+1. Ask about the target style, vocal range, emotion and use case.
+2. Produce a structured voice description (e.g. warm retro synth, futuristic UI notification).
+3. Reuse that description in later generation, previewing via `generate_audio` (mode=voice_design) when needed.

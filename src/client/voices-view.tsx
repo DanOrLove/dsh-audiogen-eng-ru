@@ -5,7 +5,7 @@
  * MiniMax (system presets + custom designed/cloned) and ElevenLabs
  * (owned + shared library, with the official /v1/shared-voices server-side
  * filters). Owned/custom voices can be deleted (confirmed); official,
- * shared and system voices are read-only. «用此音色生成» backfills the
+ * shared and system voices are read-only. "Generate with this voice" backfills the
  * studio form and switches to TTS.
  */
 
@@ -24,28 +24,28 @@ export interface VoicesReusePayload {
 }
 
 const SOURCE_LABELS: Record<VoiceEntry['source'], string> = {
-  system: '官方预置',
-  custom: '自建设计',
-  owned: '账户自有',
-  shared: '社区共享',
-  configured: '渠道模型',
+  system: 'Official preset',
+  custom: 'Custom design',
+  owned: 'Account-owned',
+  shared: 'Community shared',
+  configured: 'Channel model',
 }
 
-/** 语言下拉：ISO 639-1 值；后端按两套厂商词汇匹配（ElevenLabs ISO / MiniMax 前缀）。 */
+/** Language dropdown: ISO 639-1 values; the backend matches both vendor vocabularies (ElevenLabs ISO / MiniMax prefix). */
 const LANGUAGE_OPTIONS: Array<{ value: string; label: string }> = [
-  { value: '', label: '全部' },
-  { value: 'zh', label: '中文（普通话 / 粤语）' },
-  { value: 'en', label: '英语 English' },
-  { value: 'ja', label: '日语 Japanese' },
-  { value: 'ko', label: '韩语 Korean' },
-  { value: 'es', label: '西班牙语 Spanish' },
-  { value: 'fr', label: '法语 French' },
-  { value: 'de', label: '德语 German' },
-  { value: 'ru', label: '俄语 Russian' },
-  { value: 'it', label: '意大利语 Italian' },
-  { value: 'pt', label: '葡萄牙语 Portuguese' },
-  { value: 'ar', label: '阿拉伯语 Arabic' },
-  { value: 'hi', label: '印地语 Hindi' },
+  { value: '', label: 'All' },
+  { value: 'zh', label: 'Chinese (Mandarin / Cantonese)' },
+  { value: 'en', label: 'English' },
+  { value: 'ja', label: 'Japanese' },
+  { value: 'ko', label: 'Korean' },
+  { value: 'es', label: 'Spanish' },
+  { value: 'fr', label: 'French' },
+  { value: 'de', label: 'German' },
+  { value: 'ru', label: 'Russian' },
+  { value: 'it', label: 'Italian' },
+  { value: 'pt', label: 'Portuguese' },
+  { value: 'ar', label: 'Arabic' },
+  { value: 'hi', label: 'Hindi' },
 ]
 
 function useConfig(scope: AudiogenScope) {
@@ -76,11 +76,11 @@ export function VoicesView(props: {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [channels, cfg?.defaultChannelId])
 
-  // 基础筛选
+  // Basic filters
   const [language, setLanguage] = useState('')
   const [keyword, setKeyword] = useState('')
   const [source, setSource] = useState('')
-  // ElevenLabs 官方共享库筛选（高级）
+  // ElevenLabs official shared-library filters (advanced)
   const [search, setSearch] = useState('')
   const [useCase, setUseCase] = useState('')
   const [accent, setAccent] = useState('')
@@ -99,7 +99,7 @@ export function VoicesView(props: {
   const [note, setNote] = useState<string | null>(null)
   const [deletingId, setDeletingId] = useState<string | null>(null)
 
-  /** 当前的筛选载荷（查询音色列表用）。 */
+  /** Current filter payload (used to query the voice list). */
   const currentFilterPayload = (): Record<string, unknown> => ({
     channel: channelId,
     ...(language.trim() === '' ? {} : { language: language.trim() }),
@@ -134,7 +134,7 @@ export function VoicesView(props: {
         setNote(response.note ?? null)
       } else {
         setVoices([])
-        setError(response.message ?? '音色列表拉取失败')
+        setError(response.message ?? 'Failed to fetch the voice list')
       }
     } catch (err) {
       setVoices([])
@@ -144,7 +144,7 @@ export function VoicesView(props: {
     }
   }
 
-  // 首次挂载与切渠道时自动查询
+  // Auto-query on first mount and on channel switch
   useEffect(() => {
     if (channelId === '') return
     void load()
@@ -153,14 +153,14 @@ export function VoicesView(props: {
 
   const remove = async (voice: VoiceEntry): Promise<void> => {
     if (deletingId !== null) return
-    if (!window.confirm(`确认删除音色「${voice.name}」（${voice.voice_id}）？\n此操作不可逆，删除后无法恢复。`)) return
+    if (!window.confirm(`Delete voice "${voice.name}" (${voice.voice_id})?\nThis cannot be undone.`)) return
     setDeletingId(voice.voice_id)
     try {
       const response = await api.voiceDelete({ channel: channelId, voice_id: voice.voice_id, confirm: true })
       if (response.ok) {
-        showToast(`已删除音色 ${voice.name}`)
+        showToast(`Deleted voice ${voice.name}`)
       } else {
-        showToast(response.message ?? '删除失败')
+        showToast(response.message ?? 'Delete failed')
       }
     } catch (err) {
       showToast(err instanceof Error ? err.message : String(err))
@@ -184,7 +184,7 @@ export function VoicesView(props: {
     <div className={css.view}>
       <div className={css.toolbar}>
         <label className={css.field}>
-          <span className={css.fieldLabel}>厂商 / 渠道</span>
+          <span className={css.fieldLabel}>Vendor / Channel</span>
           <select className={css.select} value={channelId} onChange={event => setChannelId(event.target.value)}>
             {channelOptions.map(channel => (
               <option key={channel.id} value={channel.id}>{channel.name}</option>
@@ -192,7 +192,7 @@ export function VoicesView(props: {
           </select>
         </label>
         <label className={css.field}>
-          <span className={css.fieldLabel}>语言</span>
+          <span className={css.fieldLabel}>Language</span>
           <select className={css.select} value={language} onChange={event => setLanguage(event.target.value)}>
             {LANGUAGE_OPTIONS.map(option => (
               <option key={option.value} value={option.value}>{option.label}</option>
@@ -200,59 +200,59 @@ export function VoicesView(props: {
           </select>
         </label>
         <label className={css.field}>
-          <span className={css.fieldLabel}>关键词</span>
-          <input className={css.input} value={keyword} onChange={event => setKeyword(event.target.value)} placeholder="名字/描述/口音…" />
+          <span className={css.fieldLabel}>Keyword</span>
+          <input className={css.input} value={keyword} onChange={event => setKeyword(event.target.value)} placeholder="Name/description/accent…" />
         </label>
         <label className={css.field}>
-          <span className={css.fieldLabel}>来源</span>
+          <span className={css.fieldLabel}>Source</span>
           <select className={css.select} value={source} onChange={event => setSource(event.target.value)}>
-            <option value="">全部</option>
-            <option value="system">官方预置</option>
-            <option value="custom">自建设计</option>
-            <option value="owned">账户自有</option>
-            <option value="shared">社区共享</option>
+            <option value="">All</option>
+            <option value="system">Official preset</option>
+            <option value="custom">Custom design</option>
+            <option value="owned">Account-owned</option>
+            <option value="shared">Community shared</option>
           </select>
         </label>
         <button type="button" className={css.primaryBtn} onClick={() => void load()} disabled={loading}>
-          <SearchIcon /> {loading ? '查询中…' : '查询音色'}
+          <SearchIcon /> {loading ? 'Searching…' : 'Search voices'}
         </button>
       </div>
 
       <p className={css.stateNote}>
-        按需求描述（prompt）推荐音色请使用生成页左侧「🎤 音色推荐」模式；这里仅浏览/筛选/删除音色。
+        To recommend voices from a requirement description (prompt), use the "🎤 Voice recommendation" mode on the left of the Studio page; here you only browse/filter/delete voices.
       </p>
 
       <details className={css.advanced}>
-        <summary className={css.advancedSummary}>官方共享库筛选（ElevenLabs /v1/shared-voices，其它渠道无效）</summary>
+        <summary className={css.advancedSummary}>Official shared-library filters (ElevenLabs /v1/shared-voices; ignored by other channels)</summary>
         <div className={css.advancedGrid}>
-          <label className={css.field}><span className={css.fieldLabel}>搜索（search）</span><input className={css.input} value={search} onChange={event => setSearch(event.target.value)} /></label>
-          <label className={css.field}><span className={css.fieldLabel}>用途（use_case）</span><input className={css.input} value={useCase} onChange={event => setUseCase(event.target.value)} placeholder="characters_animation / narration…" /></label>
-          <label className={css.field}><span className={css.fieldLabel}>口音（accent）</span><input className={css.input} value={accent} onChange={event => setAccent(event.target.value)} placeholder="british / american…" /></label>
-          <label className={css.field}><span className={css.fieldLabel}>性别（gender）</span><input className={css.input} value={gender} onChange={event => setGender(event.target.value)} placeholder="male / female" /></label>
-          <label className={css.field}><span className={css.fieldLabel}>年龄（age）</span><input className={css.input} value={age} onChange={event => setAge(event.target.value)} placeholder="adult / young…" /></label>
-          <label className={css.field}><span className={css.fieldLabel}>方言（locale）</span><input className={css.input} value={locale} onChange={event => setLocale(event.target.value)} placeholder="en-us / en-gb…" /></label>
-          <label className={css.field}><span className={css.fieldLabel}>分类（category）</span><input className={css.input} value={category} onChange={event => setCategory(event.target.value)} placeholder="animation…" /></label>
+          <label className={css.field}><span className={css.fieldLabel}>Search (search)</span><input className={css.input} value={search} onChange={event => setSearch(event.target.value)} /></label>
+          <label className={css.field}><span className={css.fieldLabel}>Use case (use_case)</span><input className={css.input} value={useCase} onChange={event => setUseCase(event.target.value)} placeholder="characters_animation / narration…" /></label>
+          <label className={css.field}><span className={css.fieldLabel}>Accent (accent)</span><input className={css.input} value={accent} onChange={event => setAccent(event.target.value)} placeholder="british / american…" /></label>
+          <label className={css.field}><span className={css.fieldLabel}>Gender (gender)</span><input className={css.input} value={gender} onChange={event => setGender(event.target.value)} placeholder="male / female" /></label>
+          <label className={css.field}><span className={css.fieldLabel}>Age (age)</span><input className={css.input} value={age} onChange={event => setAge(event.target.value)} placeholder="adult / young…" /></label>
+          <label className={css.field}><span className={css.fieldLabel}>Locale (locale)</span><input className={css.input} value={locale} onChange={event => setLocale(event.target.value)} placeholder="en-us / en-gb…" /></label>
+          <label className={css.field}><span className={css.fieldLabel}>Category (category)</span><input className={css.input} value={category} onChange={event => setCategory(event.target.value)} placeholder="animation…" /></label>
           <label className={css.field}>
-            <span className={css.fieldLabel}>排序（sort）</span>
+            <span className={css.fieldLabel}>Sort (sort)</span>
             <select className={css.select} value={sort} onChange={event => setSort(event.target.value)}>
-              <option value="">默认</option>
+              <option value="">Default</option>
               <option value="most_used">most_used</option>
               <option value="random">random</option>
               <option value="oldest">oldest</option>
               <option value="newest">newest</option>
             </select>
           </label>
-          <label className={css.checkRow}><input type="checkbox" checked={featured} onChange={event => setFeatured(event.target.checked)} /> 仅精选（featured）</label>
-          <label className={css.checkRow}><input type="checkbox" checked={freeUsersAllowed} onChange={event => setFreeUsersAllowed(event.target.checked)} /> 仅免费用户可用</label>
+          <label className={css.checkRow}><input type="checkbox" checked={featured} onChange={event => setFeatured(event.target.checked)} /> Featured only (featured)</label>
+          <label className={css.checkRow}><input type="checkbox" checked={freeUsersAllowed} onChange={event => setFreeUsersAllowed(event.target.checked)} /> Free users only</label>
         </div>
       </details>
 
       <div className={css.stateLine}>
-        {loading ? <span className={css.stateNote}>正在拉取音色列表…</span> : null}
+        {loading ? <span className={css.stateNote}>Fetching the voice list…</span> : null}
         {!loading && error !== null ? <span className={css.stateNote} data-error>⚠ {error}</span> : null}
         {!loading && note !== null ? <span className={css.stateNote}>{note}</span> : null}
-        {!loading && truncated ? <span className={css.stateNote}>已截断：仅显示前 {voices.length} 个，可用筛选条件缩小范围</span> : null}
-        {!loading && error === null ? <span className={css.count}>{voices.length} 个音色</span> : null}
+        {!loading && truncated ? <span className={css.stateNote}>Truncated: showing the first {voices.length} only; narrow the range with filters</span> : null}
+        {!loading && error === null ? <span className={css.count}>{voices.length} voices</span> : null}
       </div>
 
       <div className={css.list}>
@@ -263,9 +263,9 @@ export function VoicesView(props: {
               <span
                 className={css.badge}
                 data-source={voice.source}
-                title={voice.deletable ? '可删除（自建音色）' : '只读（官方/共享音色不可删）'}
+                title={voice.deletable ? 'Deletable (custom voice)' : 'Read-only (official/shared voices cannot be deleted)'}
               >
-                {SOURCE_LABELS[voice.source]}{voice.deletable ? '' : ' · 只读'}
+                {SOURCE_LABELS[voice.source]}{voice.deletable ? '' : ' · read-only'}
               </span>
             </div>
             <div className={css.meta}>
@@ -284,7 +284,7 @@ export function VoicesView(props: {
             )}
             <div className={css.actions}>
               <button type="button" className={css.useBtn} onClick={() => reuse(voice)}>
-                <MicIcon /> 用此音色生成
+                <MicIcon /> Generate with this voice
               </button>
               {voice.deletable ? (
                 <button
@@ -293,7 +293,7 @@ export function VoicesView(props: {
                   disabled={deletingId !== null}
                   onClick={() => void remove(voice)}
                 >
-                  <TrashIcon /> {deletingId === voice.voice_id ? '删除中…' : '删除'}
+                  <TrashIcon /> {deletingId === voice.voice_id ? 'Deleting…' : 'Delete'}
                 </button>
               ) : null}
             </div>
@@ -301,7 +301,7 @@ export function VoicesView(props: {
         ))}
         {!loading && error === null && voices.length === 0 ? (
           <div className={css.empty}>
-            <CheckIcon /> 没有匹配的音色——请调整筛选条件，或该渠道不支持音色库接口（部分网关不映射 /v1/voices）。
+            <CheckIcon /> No matching voices — adjust the filters, or this channel does not support the voice-library API (some gateways do not map /v1/voices).
           </div>
         ) : null}
       </div>

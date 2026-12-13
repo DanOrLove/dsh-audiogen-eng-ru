@@ -65,7 +65,7 @@ function mimeFromContentType(value: string | null): string | undefined {
   if (value === null || value === '') return undefined
   const parts = value.split(';')
   for (const part of parts.slice(1)) {
-    // `application/json; type=audio/mpeg` —— Stability 官方用该形式携带音频真实类型。
+    // `application/json; type=audio/mpeg` — Stability's official API uses this form to carry the real audio type.
     const match = /^\s*type=([^;\s]+)/i.exec(part)
     if (match !== null) return match[1]!.trim().toLowerCase()
   }
@@ -245,17 +245,17 @@ async function openAITTS(channel: AudioChannel, request: GenerateAudioRequest, s
   return normalizeAudioResponse(response, { apiKey: channel.apiKey, fallbackMime: 'audio/mpeg' })
 }
 
-// ------------- ElevenLabs output_format（codec_sample_rate_bitrate） -------------
-// 官方把输出格式编码为单个枚举（如 mp3_22050_32 / pcm_44100 / opus_48000_32），
-// 面板/工具把「格式、采样率、码率」拆成三个参数，这里负责组合成 output_format。
-// 组合规则见 /v1/sound-generation API 文档：codec_sample_rate_bitrate；
-// MP3 192kbps 需 Creator 及以上订阅、44.1kHz PCM 需 Pro 及以上订阅（由上游校验）。
+// ------------- ElevenLabs output_format (codec_sample_rate_bitrate) -------------
+// The official API encodes the output format as a single enum (e.g. mp3_22050_32 / pcm_44100 / opus_48000_32),
+// while the panel/tool split it into "format, sample rate, bitrate"; this module combines them into output_format.
+// See the /v1/sound-generation API docs for the rule: codec_sample_rate_bitrate;
+// MP3 192kbps requires a Creator plan or above, 44.1kHz PCM requires a Pro plan or above (validated upstream).
 export const ELEVENLABS_OUTPUT_FORMATS: Record<string, {
-  /** 该编码合法的采样率（Hz）。 */
+  /** Sample rates (Hz) valid for this codec. */
   sampleRates: number[]
-  /** 采样率 → 合法码率（kbps）；缺省表示该编码不带码率（pcm/ulaw/alaw）。 */
+  /** Sample rate → valid bitrates (kbps); missing means the codec carries no bitrate (pcm/ulaw/alaw). */
   bitrates?: Record<number, number[]>
-  /** 未指定采样率/码率时使用的默认值。 */
+  /** Defaults used when no sample rate/bitrate is given. */
   defaultSampleRate: number
   defaultBitrate?: number
 }> = {
@@ -272,10 +272,10 @@ export const ELEVENLABS_OUTPUT_FORMATS: Record<string, {
 }
 
 /**
- * 把「格式 + 采样率 + 码率」组合为 ElevenLabs 的 output_format（codec_sample_rate_bitrate）。
- * 三个参数都不给时返回 undefined（不发送该字段，交给上游默认）。
- * 组合非法时给出可操作错误（列出合法值），而不是静默修改用户选择的参数。
- * 注意码率单位：ElevenLabs 为 kbps（32/48/64/96/128/192），与 MiniMax 的 bps 不同。
+ * Combine "format + sample rate + bitrate" into ElevenLabs' output_format (codec_sample_rate_bitrate).
+ * When none of the three is given it returns undefined (the field is omitted and the upstream default applies).
+ * An invalid combination produces an actionable error (listing the valid values) instead of silently changing the user's choice.
+ * Note the bitrate unit: ElevenLabs uses kbps (32/48/64/96/128/192), unlike MiniMax's bps.
  */
 export function elevenLabsOutputFormat(request: Pick<GenerateAudioRequest, 'format' | 'sampleRate' | 'bitrate'>): string | undefined {
   const format = (request.format ?? '').trim().toLowerCase()
@@ -286,13 +286,13 @@ export function elevenLabsOutputFormat(request: Pick<GenerateAudioRequest, 'form
   const spec = ELEVENLABS_OUTPUT_FORMATS[codec]
   if (spec === undefined) {
     throw new AudioGenError(
-      `ElevenLabs 输出格式不支持「${codec}」：可用 ${Object.keys(ELEVENLABS_OUTPUT_FORMATS).join('/')}（output_format 为 codec_sample_rate_bitrate 组合枚举）`,
+      `Unsupported ElevenLabs output format "${codec}": use ${Object.keys(ELEVENLABS_OUTPUT_FORMATS).join('/')} (output_format is a codec_sample_rate_bitrate combined enum)`,
       'audio-bad-format',
     )
   }
   let resolvedRate = sampleRate
   if (resolvedRate !== undefined && !spec.sampleRates.includes(resolvedRate)) {
-    throw new AudioGenError(`ElevenLabs ${codec} 输出采样率仅支持 ${spec.sampleRates.join('/')}Hz（实际 ${resolvedRate}Hz）`, 'audio-bad-format')
+    throw new AudioGenError(`ElevenLabs ${codec} output supports only ${spec.sampleRates.join('/')}Hz sample rates (got ${resolvedRate}Hz)`, 'audio-bad-format')
   }
   if (resolvedRate === undefined) resolvedRate = spec.defaultSampleRate
   let resolvedBitrate: number | undefined = bitrate
@@ -300,14 +300,14 @@ export function elevenLabsOutputFormat(request: Pick<GenerateAudioRequest, 'form
     const allowed = spec.bitrates?.[resolvedRate] ?? []
     if (allowed.length === 0 || !allowed.includes(resolvedBitrate)) {
       throw new AudioGenError(
-        `ElevenLabs ${codec}_${resolvedRate} 输出码率仅支持 ${allowed.length === 0 ? '无（该编码不带码率）' : allowed.join('/')}kbps（实际 ${resolvedBitrate}kbps）`,
+        `ElevenLabs ${codec}_${resolvedRate} output supports only ${allowed.length === 0 ? 'no bitrate (this codec carries none)' : allowed.join('/')}kbps (got ${resolvedBitrate}kbps)`,
         'audio-bad-format',
       )
     }
   }
   if (resolvedBitrate === undefined) {
-    // 未给码率：优先编码级默认值（仅当该采样率支持时）；否则回填该采样率合法的首个码率
-    //（如 mp3_22050 只有 32kbps、mp3_24000 只有 48kbps），避免组合出 mp3_22050_128 这类非法值。
+    // No bitrate given: prefer the codec-level default (only if the sample rate supports it); otherwise fill in the first
+    // bitrate valid for that sample rate (e.g. mp3_22050 only has 32kbps, mp3_24000 only 48kbps) to avoid illegal values like mp3_22050_128.
     const rates = spec.bitrates?.[resolvedRate] ?? []
     resolvedBitrate = spec.defaultBitrate !== undefined && rates.includes(spec.defaultBitrate)
       ? spec.defaultBitrate
@@ -319,7 +319,7 @@ export function elevenLabsOutputFormat(request: Pick<GenerateAudioRequest, 'form
 async function elevenLabsOfficial(channel: AudioChannel, request: GenerateAudioRequest, signal?: AbortSignal): Promise<Array<{ data: Uint8Array; mime: string; voiceId?: string }>> {
   const base = endpointBase(channel.apiUrl)
   const model = (request.upstream ?? request.model) || 'eleven_multilingual_v2'
-  // 官方使用 xi-api-key；额外携带 Authorization Bearer 以兼容 New API 类网关。
+  // The official API uses xi-api-key; Authorization Bearer is also sent for compatibility with New API-style gateways.
   const headers = {
     'xi-api-key': channel.apiKey.trim(),
     authorization: `Bearer ${channel.apiKey.trim()}`,
@@ -327,9 +327,9 @@ async function elevenLabsOfficial(channel: AudioChannel, request: GenerateAudioR
     accept: 'audio/mpeg, application/json',
   }
 
-  // ------------- ElevenLabs Voice Design（POST /v1/text-to-voice/design） -------------
-  // voice_description 必填；text 100-1000 字符，过短时用 auto_generate_text；
-  // 返回 previews[].audio_base_64 与 previews[].generated_voice_id。
+  // ------------- ElevenLabs Voice Design (POST /v1/text-to-voice/design) -------------
+  // voice_description is required; text is 100-1000 characters, and auto_generate_text is used when it is too short;
+  // returns previews[].audio_base_64 and previews[].generated_voice_id.
   if (request.mode === 'voice_design') {
     const endpoint = `${base}/text-to-voice/design`
     const previewText = request.previewText?.trim() ?? ''
@@ -368,9 +368,9 @@ async function elevenLabsOfficial(channel: AudioChannel, request: GenerateAudioR
     return outputs
   }
 
-  // ------------- ElevenLabs Music（POST /v1/music） -------------
-  // 模型：music_v1 / music_v2；prompt 与 composition_plan 二选一（引擎用 prompt）。
-  // 未提供歌词时按纯音乐处理（force_instrumental=true），不再要求必须有歌词。
+  // ------------- ElevenLabs Music (POST /v1/music) -------------
+  // Models: music_v1 / music_v2; prompt and composition_plan are mutually exclusive (the engine uses prompt).
+  // Without lyrics the request is treated as instrumental (force_instrumental=true), so lyrics are no longer required.
   if (request.mode === 'music') {
     const endpoint = `${base}/music`
     const musicModel = (request.upstream ?? request.model) || 'music_v1'
@@ -399,10 +399,10 @@ async function elevenLabsOfficial(channel: AudioChannel, request: GenerateAudioR
     return normalizeAudioResponse(response, { apiKey: channel.apiKey, fallbackMime: 'audio/mpeg' })
   }
 
-  // ------------- ElevenLabs Sound Effects（POST /v1/sound-generation） -------------
-  // 官方模型：eleven_text_to_sound_v2；text 必填；duration_seconds 0.5-30；
-  // loop 仅该模型可用；prompt_influence 0-1（默认 0.3）。
-  // output_format 由「格式/采样率/码率」三个面板参数组合为 codec_sample_rate_bitrate。
+  // ------------- ElevenLabs Sound Effects (POST /v1/sound-generation) -------------
+  // Official model: eleven_text_to_sound_v2; text is required; duration_seconds 0.5-30;
+  // loop is available only for this model; prompt_influence 0-1 (default 0.3).
+  // output_format is combined from the three panel parameters "format/sample rate/bitrate" into codec_sample_rate_bitrate.
   if (request.mode === 'sfx') {
     const endpoint = `${base}/sound-generation`
     const sfxModel = (request.upstream ?? request.model) || 'eleven_text_to_sound_v2'
@@ -457,9 +457,9 @@ async function elevenLabsOfficial(channel: AudioChannel, request: GenerateAudioR
 }
 
 /**
- * 官方 ElevenLabs 请求被网关拒绝的信号:官方路径未映射(404 Invalid URL)或
- * 网关要求 Bearer 认证而非 xi-api-key(401/403 Invalid token / Invalid API key)。
- * New API 类中转(如 ai.farmmx.com)对 ElevenLabs 官方协议通常返回这类错误。
+ * Signals that a gateway rejected an official ElevenLabs request: the official path is not mapped (404 Invalid URL),
+ * or the gateway requires Bearer auth instead of xi-api-key (401/403 Invalid token / Invalid API key).
+ * New API-style relays (e.g. ai.farmmx.com) usually return these errors for the official ElevenLabs protocol.
  */
 function isGatewayRouteMiss(error: unknown): boolean {
   return error instanceof AudioGenError
@@ -468,7 +468,7 @@ function isGatewayRouteMiss(error: unknown): boolean {
     && /\bInvalid URL\b|\bInvalid token\b|\bInvalid API key\b/i.test(error.message)
 }
 
-/** 网关兼容形态的请求头:仅 Bearer(携带 xi-api-key 会被网关按官方协议校验而 401)。 */
+/** Gateway-compatible request headers: Bearer only (sending xi-api-key makes the gateway validate the official protocol and return 401). */
 function gatewayHeaders(apiKey: string): Record<string, string> {
   return {
     authorization: `Bearer ${apiKey.trim()}`,
@@ -477,17 +477,17 @@ function gatewayHeaders(apiKey: string): Record<string, string> {
   }
 }
 
-/** /audio/speech 兼容端点:base 已以此结尾时直接复用,否则拼接。 */
+/** /audio/speech compatible endpoint: reuse base when it already ends with it, otherwise append. */
 function speechGatewayEndpoint(base: string): string {
   return /\/audio\/speech(\?|$)/i.test(base) ? base : `${base}/audio/speech`
 }
 
 /**
- * ElevenLabs 渠道的网关兼容形态(OpenAI 风格):路径用 /audio/speech(音效/TTS)
- * 或 /music(音乐),认证用 Bearer、模型用 `model` 字段。
+ * Gateway-compatible shape for ElevenLabs channels (OpenAI style): /audio/speech for SFX/TTS
+ * or /music for music, Bearer auth, and the `model` field for the model.
  *
- * 适配未映射 ElevenLabs 官方端点(404 Invalid URL)或要求 Bearer 认证
- * (401 Invalid token)的 New API 类中转,如 ai.farmmx.com。
+ * Targets New API-style relays such as ai.farmmx.com that do not map the official ElevenLabs
+ * endpoints (404 Invalid URL) or require Bearer auth (401 Invalid token).
  */
 async function elevenLabsGatewayCompat(
   channel: AudioChannel,
@@ -497,7 +497,7 @@ async function elevenLabsGatewayCompat(
   const base = endpointBase(channel.apiUrl)
   const headers = gatewayHeaders(channel.apiKey)
 
-  // music → POST /music(Bearer + model;官方形态在此类网关上是 401 Invalid token)。
+  // music → POST /music (Bearer + model; the official shape returns 401 Invalid token on such gateways).
   if (request.mode === 'music') {
     const endpoint = /\/music(\?|$)/i.test(base) ? base : `${base}/music`
     const musicModel = (request.upstream ?? request.model) || 'music_v1'
@@ -526,23 +526,23 @@ async function elevenLabsGatewayCompat(
     return normalizeAudioResponse(response, { apiKey: channel.apiKey, fallbackMime: 'audio/mpeg' })
   }
 
-  // 音色设计在网关兼容层没有对应端点,直接给出可操作的错误说明。
+  // Voice design has no endpoint on the gateway-compatible layer; return an actionable error instead.
   if (request.mode === 'voice_design') {
     throw new AudioGenError(
-      '当前网关不支持 ElevenLabs 音色设计端点(POST /v1/text-to-voice/design);该模式请改用 MiniMax 渠道或 ElevenLabs 官方 API。',
+      'This gateway does not support the ElevenLabs voice-design endpoint (POST /v1/text-to-voice/design); use a MiniMax channel or the official ElevenLabs API for this mode.',
       'voice-design-unsupported',
     )
   }
 
-  // sfx / tts → POST /audio/speech(OpenAI 兼容形态;网关把 model=eleven_text_to_sound_v2 映射到音效生成)。
-  // 音效必须传 OpenAI 标准的 `input`(实测 ai.farmmx.com 类 new-api 网关:input+duration_seconds
-  // 会走 ElevenLabs 音效生成;若传 ElevenLabs 官方字段 `text`,网关会把它当 TTS 文本朗读出来)。
+  // sfx / tts → POST /audio/speech (OpenAI-compatible shape; the gateway maps model=eleven_text_to_sound_v2 to SFX generation).
+  // SFX must send OpenAI's standard `input` (observed on new-api gateways like ai.farmmx.com: input+duration_seconds
+  // triggers ElevenLabs SFX generation; sending the official ElevenLabs field `text` makes the gateway read it as TTS text).
   const endpoint = speechGatewayEndpoint(base)
   const isSfx = request.mode === 'sfx'
   const model = (request.upstream ?? request.model)
     || (isSfx ? 'eleven_text_to_sound_v2' : 'eleven_multilingual_v2')
-  // 网关(new-api 类中转)对 ElevenLabs TTS 强制校验 voice/voice_id,缺失直接 400;
-  // 在发送前拦截,给出可操作的提示,而不是把网关 400 原样抛给用户。
+  // The gateway (new-api-style relay) strictly checks voice/voice_id for ElevenLabs TTS and returns 400 when missing;
+  // intercept before sending and give an actionable hint instead of throwing the raw gateway 400 at the user.
   if (!isSfx) {
     const voice = request.voice?.trim() ?? ''
     if (voice === '') {
@@ -550,11 +550,11 @@ async function elevenLabsGatewayCompat(
         const candidate = entry as { alias: string; id: string; category?: string }
         return candidate.category === 'tts' && candidate.id.trim() !== '' && candidate.id !== candidate.alias
       })
-      const suggestions = voiceEntries.map(entry => `${entry.alias}（${entry.id}）`)
+      const suggestions = voiceEntries.map(entry => `${entry.alias} (${entry.id})`)
       throw new AudioGenError(
-        `ElevenLabs 网关渠道的 TTS 必须携带音色 voice_id（网关强制校验，缺失会返回 400 voice or voice_id is required）：请在「音色」字段填入官方音色 ID${
-          suggestions.length === 0 ? '' : `，可选用以下音色：${suggestions.slice(0, 4).join('、')}`
-        }。`,
+        `ElevenLabs gateway-channel TTS must carry a voice_id (the gateway enforces it and returns 400 voice or voice_id is required when missing): enter an official voice ID in the "Voice" field${
+          suggestions.length === 0 ? '' : `. Try one of these voices: ${suggestions.slice(0, 4).join(', ')}`
+        }.`,
         'voice-required',
       )
     }
@@ -596,9 +596,9 @@ async function elevenLabsGatewayCompat(
 }
 
 /**
- * ElevenLabs 渠道入口:官方端点优先;官方协议被网关(New API 类中转)拒绝时,
- * 自动改用 OpenAI 兼容形态重试,使同一渠道同时兼容 ElevenLabs 官方 API 与
- * ai.farmmx.com 类中转。官方地址(api.elevenlabs.io)直连不触发回退。
+ * ElevenLabs channel entry: official endpoints first; when a gateway (New API-style relay) rejects the official
+ * protocol, automatically retry with the OpenAI-compatible shape so one channel works with both the official
+ * ElevenLabs API and relays like ai.farmmx.com. Direct calls to the official host (api.elevenlabs.io) never fall back.
  */
 async function elevenLabs(
   channel: AudioChannel,
@@ -747,7 +747,7 @@ async function minimax(channel: AudioChannel, request: GenerateAudioRequest, sig
     const endpoint = `${base}/voice_design`
     const body: Record<string, unknown> = {
       prompt: request.prompt,
-      preview_text: request.previewText ?? request.voice ?? '你好，这是新设计的音色试听。',
+      preview_text: request.previewText ?? request.voice ?? 'Hello, this is a preview of the newly designed voice.',
     }
     const response = await fetchWithTimeout(endpoint, {
       method: 'POST',
@@ -784,12 +784,12 @@ async function minimax(channel: AudioChannel, request: GenerateAudioRequest, sig
   }
 
   if (request.mode === 'music') {
-    // MiniMax 音乐生成官方字段：model/lyrics/prompt/is_instrumental/duration/
-    // audio_setting{format, sample_rate, bitrate}。音频输出配置为固定枚举：
-    // format mp3|wav|pcm；sample_rate 16000|24000|32000|44100；
-    // bitrate 32000|64000|128000|256000，超出枚举的值回退默认。
-    // 歌词为空时一律按纯音乐生成（is_instrumental=true）：面板/Agent 无论是否
-    // 显式勾选「纯音乐」都能出结果，不再因缺歌词报错。
+    // Official MiniMax music-generation fields: model/lyrics/prompt/is_instrumental/duration/
+    // audio_setting{format, sample_rate, bitrate}. The audio output config uses fixed enums:
+    // format mp3|wav|pcm; sample_rate 16000|24000|32000|44100;
+    // bitrate 32000|64000|128000|256000; values outside the enum fall back to the default.
+    // When lyrics are empty the request always generates instrumental music (is_instrumental=true): the panel/agent
+    // produce a result whether or not "instrumental" is checked, instead of failing on missing lyrics.
     const MUSIC_FORMATS = new Set(['mp3', 'wav', 'pcm'])
     const MUSIC_SAMPLE_RATES = new Set([16000, 24000, 32000, 44100])
     const MUSIC_BITRATES = new Set([32000, 64000, 128000, 256000])
@@ -830,7 +830,7 @@ async function minimax(channel: AudioChannel, request: GenerateAudioRequest, sig
   const voiceId = resolveMiniMaxVoice(request)
   if (voiceId === undefined) {
     throw new AudioGenError(
-      'MiniMax TTS 需要指定音色 voice_id（如 male-qn-qingse、female-shaonv）：请在「音色」字段填写，或把音色加入渠道模型目录（alias 可任意、upstream 填 voice_id），也可点「获取可用模型」拉取账号音色列表。',
+      'MiniMax TTS needs a voice_id (e.g. male-qn-qingse, female-shaonv): fill it in the "Voice" field, add the voice to the channel catalog (any alias, upstream = voice_id), or click "Fetch available models" to pull the account voice list.',
       'voice-required',
     )
   }
@@ -863,17 +863,17 @@ async function minimax(channel: AudioChannel, request: GenerateAudioRequest, sig
   } catch (gatewayError) {
     const detailText = gatewayError instanceof AudioGenError ? gatewayError.message : String(gatewayError)
     throw new AudioGenError(
-      `MiniMax 渠道「${channel.name}」网关未提供原生 TTS 接口：POST ${endpoint} 返回 HTTP 404（Invalid URL，网关未路由 /v1/t2a_v2）；已回退 OpenAI 兼容 ${minimaxApiBase(channel.apiUrl)}/audio/speech 仍失败：${detailText.slice(0, 300)}。`
-      + '请把渠道 API 地址配置为官方 https://api.minimaxi.com（配合 MiniMax 官方密钥），或确认网关已将 /v1/audio/speech 映射到 MiniMax 音色渠道。',
+      `The gateway for MiniMax channel "${channel.name}" does not provide a native TTS endpoint: POST ${endpoint} returned HTTP 404 (Invalid URL, the gateway does not route /v1/t2a_v2); falling back to OpenAI-compatible ${minimaxApiBase(channel.apiUrl)}/audio/speech also failed: ${detailText.slice(0, 300)}.`
+      + ' Set the channel API URL to the official https://api.minimaxi.com (with an official MiniMax key), or confirm the gateway maps /v1/audio/speech to the MiniMax voice channel.',
       'audio-api-error',
     )
   }
 }
 
-/** Stability 内部信号：路由缺失（网关 404 Invalid URL），可切换另一协议重试。 */
+/** Stability internal signal: route missing (gateway 404 Invalid URL), another protocol may be retried. */
 class StabilityRouteMissError extends Error {}
 
-/** 网关风格：apiUrl 形如 .../v1、.../v1/audio/speech 时优先 OpenAI 兼容 speech。 */
+/** Gateway style: when apiUrl looks like .../v1 or .../v1/audio/speech, prefer OpenAI-compatible speech. */
 function stabilityGatewayStyle(channel: AudioChannel): boolean {
   const url = channel.apiUrl.trim().toLowerCase()
   return /\/v1(\/|$|\?)/.test(url) || /\/audio\/speech(\?|$)/.test(url)
@@ -884,11 +884,11 @@ function isStabilityRouteMiss(status: number, detail: string): boolean {
 }
 
 /**
- * Stable Audio 官方 v2beta（multipart/form-data）。
- * - stable-audio-3        → POST {base}/stable-audio/text-to-audio    （202 异步 → GET /v2beta/audio/results/{id} 轮询）
- * - stable-audio-2 / 2.5  → POST {base}/stable-audio-2/text-to-audio  （200 同步返回音频/JSON base64）
- * - 不同模型参数不同：stable-audio-3 steps 4-8、duration ≤380；2 steps 30-100、cfg_scale 默认 7；
- *   2.5 steps 4-8、cfg_scale 默认 1；均支持 seed、output_format(hp3|wav)。
+ * Official Stable Audio v2beta (multipart/form-data).
+ * - stable-audio-3        → POST {base}/stable-audio/text-to-audio    (202 async → poll GET /v2beta/audio/results/{id})
+ * - stable-audio-2 / 2.5  → POST {base}/stable-audio-2/text-to-audio  (200 sync, audio/JSON base64)
+ * - Parameters differ per model: stable-audio-3 steps 4-8, duration ≤380; 2 steps 30-100, cfg_scale default 7;
+ *   2.5 steps 4-8, cfg_scale default 1; all support seed and output_format (hp3|wav).
  */
 async function stabilityNativeAudio(channel: AudioChannel, request: GenerateAudioRequest, signal?: AbortSignal): Promise<Array<{ data: Uint8Array; mime: string; voiceId?: string }>> {
   const rawBase = endpointBase(channel.apiUrl)
@@ -897,7 +897,7 @@ async function stabilityNativeAudio(channel: AudioChannel, request: GenerateAudi
   const isV2 = /^stable-audio-2(\.[05])?$/i.test(model) || /^stable-audio-2-/i.test(model)
   const group = isV2 ? 'stable-audio-2' : 'stable-audio'
 
-  // 规范化 base：允许 apiUrl 为 `https://api.stability.ai` / `.../v2beta` / `.../v2beta/audio`
+  // Normalize base: apiUrl may be `https://api.stability.ai` / `.../v2beta` / `.../v2beta/audio`
   const base = /\/v2beta\/audio$/i.test(rawBase)
     ? rawBase
     : /\/v2beta$/i.test(rawBase)
@@ -943,7 +943,7 @@ async function stabilityNativeAudio(channel: AudioChannel, request: GenerateAudi
     throw new AudioGenError(`Stable Audio API error (HTTP ${response.status})${detail === '' ? '' : `: ${detail.slice(0, 300)}`}`, 'audio-api-error')
   }
 
-  // stable-audio-3 异步：202 → 轮询结果
+  // stable-audio-3 is async: 202 → poll for the result
   if (response.status === 202) {
     const payload = await response.json().catch(() => ({})) as { id?: string }
     if (payload.id === undefined || payload.id === '') {
@@ -980,9 +980,9 @@ async function stabilityNativeAudio(channel: AudioChannel, request: GenerateAudi
 }
 
 /**
- * Stable Audio 经 OpenAI 兼容网关（如 New API 的 /v1/audio/speech）：
- * 模型名映射到 Stable 上游，JSON 体为 {model, input, output_format, duration,
- * seed, steps, cfg_scale} —— 与官方 v2beta 字段一一对应，网关负责转发。
+ * Stable Audio through an OpenAI-compatible gateway (e.g. New API's /v1/audio/speech):
+ * the model name maps to the Stable upstream and the JSON body is {model, input, output_format, duration,
+ * seed, steps, cfg_scale} — one-to-one with the official v2beta fields, forwarded by the gateway.
  */
 async function stabilityGatewayAudio(channel: AudioChannel, request: GenerateAudioRequest, signal?: AbortSignal): Promise<Array<{ data: Uint8Array; mime: string; voiceId?: string }>> {
   const rawBase = endpointBase(channel.apiUrl)
@@ -1028,9 +1028,9 @@ async function stabilityGatewayAudio(channel: AudioChannel, request: GenerateAud
 }
 
 /**
- * 稳定性入口：优先官方 v2beta（api.stability.ai / v2beta 形态），
- * 网关形态（apiUrl 以 /v1 结尾或已含 /audio/speech）优先 OpenAI 兼容；
- * 一方返回 404 Invalid URL（未路由）时自动换另一方重试。
+ * Stability entry: prefer the official v2beta (api.stability.ai / v2beta shapes);
+ * for gateway shapes (apiUrl ending in /v1 or already containing /audio/speech) prefer OpenAI-compatible;
+ * when one side returns 404 Invalid URL (not routed), automatically retry with the other.
  */
 async function stabilityAudio(channel: AudioChannel, request: GenerateAudioRequest, signal?: AbortSignal): Promise<Array<{ data: Uint8Array; mime: string; voiceId?: string }>> {
   const styles: Array<'native' | 'gateway'> = stabilityGatewayStyle(channel) ? ['gateway', 'native'] : ['native', 'gateway']
@@ -1044,7 +1044,7 @@ async function stabilityAudio(channel: AudioChannel, request: GenerateAudioReque
       lastError = error
     }
   }
-  throw lastError ?? new AudioGenError('Stable Audio 渠道未配置或不可达', 'audio-api-error')
+  throw lastError ?? new AudioGenError('The Stable Audio channel is not configured or unreachable', 'audio-api-error')
 }
 
 async function genericAudio(channel: AudioChannel, request: GenerateAudioRequest, signal?: AbortSignal): Promise<Array<{ data: Uint8Array; mime: string; voiceId?: string }>> {
@@ -1089,12 +1089,12 @@ export async function generateAudio(
   if (channel.apiKey.trim() === '') throw new AudioGenError('channel API key is not configured', 'audio-no-key')
   if (request.prompt.trim() === '') throw new AudioGenError('audio prompt/text is required', 'audio-empty-prompt')
   if (request.mode === 'voice_design' && !isMiniMax(channel) && !isElevenLabs(channel)) {
-    throw new AudioGenError('音色设计当前仅支持 MiniMax（/v1/voice_design）与 ElevenLabs（/v1/text-to-voice/design）渠道', 'voice-design-unsupported')
+    throw new AudioGenError('Voice design currently supports only MiniMax (/v1/voice_design) and ElevenLabs (/v1/text-to-voice/design) channels', 'voice-design-unsupported')
   }
 
   if (isElevenLabs(channel)) return elevenLabs(channel, request, signal)
   if (isMiniMax(channel)) return minimax(channel, request, signal)
-  // 稳定性渠道或模型名明确为 stable-audio-*（含自定义渠道）→ 走官方 Stable Audio 协议
+  // A Stability channel, or a model name explicitly stable-audio-* (including custom channels) → use the official Stable Audio protocol
   if (isStability(channel) || /^stable-audio-/i.test(((request.upstream ?? request.model) || '').trim())) {
     return stabilityAudio(channel, request, signal)
   }

@@ -167,8 +167,8 @@ export function defaultLibraryCategory(
   if (type === 'voice') {
     // Check female first: 'female' contains the substring 'male'.
     const probe = `${meta.voiceId ?? ''} ${meta.voice ?? ''}`.toLowerCase()
-    if (/female|女/.test(probe)) return 'female'
-    if (/male|男/.test(probe)) return 'male'
+    if (/female|\u5973/.test(probe)) return 'female'
+    if (/male|\u7537/.test(probe)) return 'male'
     return 'custom'
   }
   if (type === 'tts') return sanitizeSegment(meta.voice ?? meta.voiceId ?? 'default')
@@ -178,7 +178,7 @@ export function defaultLibraryCategory(
 /** Default resource name from the prompt. */
 export function defaultLibraryName(prompt: string): string {
   const flat = prompt.replace(/\s+/g, ' ').trim()
-  return flat === '' ? '未命名音频' : (flat.length > LIBRARY_NAME_MAX ? `${flat.slice(0, LIBRARY_NAME_MAX)}…` : flat)
+  return flat === '' ? 'Untitled audio' : (flat.length > LIBRARY_NAME_MAX ? `${flat.slice(0, LIBRARY_NAME_MAX)}…` : flat)
 }
 
 async function readLibraryIndex(): Promise<LibraryEntry[]> {
@@ -217,7 +217,7 @@ export function libraryUrlOf(rel: string): string {
 async function copyIntoLibrary(input: LibraryAudioInput, typeDir: string, category: string): Promise<LibraryFileRef> {
   const stored = await readAudioFile(input.file)
   if (stored === undefined) {
-    throw new Error(`音频文件不存在：${input.file}（请重新生成后再入库）`)
+    throw new Error(`Audio file not found: ${input.file} (regenerate it before saving to the library)`)
   }
   const ext = path.extname(input.file).replace('.', '') || (stored.mime.split('/')[1]?.replace('mpeg', 'mp3') ?? 'bin')
   const rel = `${typeDir}/${category}/${input.id}.${ext}`
@@ -248,7 +248,7 @@ export async function saveToLibrary(input: {
   note?: string
   provenance: LibraryProvenance
 }): Promise<LibraryEntry> {
-  if (input.audioFiles.length === 0) throw new Error('没有可入库的音频文件')
+  if (input.audioFiles.length === 0) throw new Error('No audio files to save to the library')
   const typeDir = LIBRARY_TYPE_DIRS[input.type]
   const category = input.category !== undefined && input.category.trim() !== ''
     ? sanitizeSegment(input.category.trim())

@@ -250,7 +250,7 @@
   color: var(--dsw-alias-fg-l3, #6b7280);
 }
 
-/* AI 推荐（按需求描述选音色） */
+/* AI recommendation (pick voices from a requirement) */
 
 .recommend {
   border: 1px solid var(--dsw-alias-border-l2, #e5e7eb);

@@ -44,11 +44,11 @@ export interface Config {
   defaultChannelId?: string
   defaultModel?: string
   autoSaveToLibrary?: boolean
-  /** 设置卡按文本编辑，保存值可能是数字或数字字符串。 */
+  /** The settings card edits values as text, so a saved value may be a number or a numeric string. */
   maxConcurrentGenerations?: number | string
   /**
-   * 提示词增强模型，格式 "provider|model"（如 "deepseek-official|deepseek-v4-flash-vision-exp"）；
-   * 空串表示跟随 Agent 默认模型（「设置 → 模型」）。
+   * Prompt-enhance model, formatted "provider|model" (e.g. "deepseek-official|deepseek-v4-flash-vision-exp");
+   * an empty string means follow the agent default model (Settings → Models).
    */
   enhanceModel?: string
 }
@@ -83,27 +83,28 @@ const DEFAULT_ALLOW_AGENT_AUDIO = true
 
 const SECTION_ORDER = 160
 
-export const AUDIOGEN_GUIDANCE = '本机已安装 dsh-audiogen 插件（DSH AI 音频）：侧边栏「AI 音频」入口。能力：通过「渠道」对接多个音频生成厂商（OpenAI TTS、ElevenLabs、MiniMax、Stability Audio、自定义 OpenAI 兼容接口），支持 TTS 文本转语音、音乐生成和音效生成。API 地址与密钥在 GUI 设置中按渠道配置，密钥仅存于本机设置文档；生成请求由本地宿主代理转发。Agent 可直接调用 `generate_audio` 提交 TTS/音乐/音效任务，默认等待完成并返回同源音频 URL；可用 `manage_audio_voices` 浏览/筛选/删除厂商音色（MiniMax、ElevenLabs），也能用该工具的 action=recommend 按自然语言需求描述（如「清亮甜美的少女音」）让默认模型推荐 top-k 音色，再用选定音色的 voice_id 调用 `generate_audio` 生成。角色音色选角（小说/游戏配音 casting）：传角色画像（JSON 数组/对象，字段 character_id/character_name/gender/age_stage/voice_traits/personality_traits/appearance/sample_lines/dialogue_count/language；文本描述需先整理成该结构）调用 `manage_audio_voices` 的 action=cast，工具按性别/年龄/用途做确定性硬过滤（accent 为偏好、候选为空才放松）并返回每个角色的候选池，你在上下文中全局权衡主音色（lead/major 不复用）+ 备用音色后，用 action=save_cast 校验落盘（~/.dsh/dsh-audiogen/cast-selections.json），随后按选定 voice_id 生成 TTS；MiniMax 也可先用 `generate_audio(mode=voice_design)` 为角色创作专属音色再选角。限制：生成消耗上游 API 额度；音频内容由上游模型生成；模型只能使用用户在各渠道配置目录中的模型；音色管理仅 MiniMax 与 ElevenLabs 渠道支持。用户提到「音频 / 语音 / TTS / 配乐 / 音效 / AI 音频」时即指本插件，请据此协作。'
+export const AUDIOGEN_GUIDANCE = 'The dsh-audiogen plugin (DSH AI audio) is installed on this machine: sidebar entry "AI Audio". Capabilities: connect several audio-generation vendors through "channels" (OpenAI TTS, ElevenLabs, MiniMax, Stability Audio, custom OpenAI-compatible endpoints) and generate TTS speech, music and sound effects. API URLs and keys are configured per channel in the GUI settings; keys live only in the local settings document; generation requests are proxied by the local host. The agent can call `generate_audio` directly to submit TTS/music/SFX tasks; by default it waits for completion and returns a same-origin audio URL. Use `manage_audio_voices` to browse/filter/delete vendor voices (MiniMax, ElevenLabs); its action=recommend takes a natural-language requirement (e.g. "clear, sweet young female voice") and lets the default model pick the top-k voices, then `generate_audio` renders speech with the chosen voice_id. Character voice casting (novel/game dubbing): pass character profiles (JSON array/object with fields character_id/character_name/gender/age_stage/voice_traits/personality_traits/appearance/sample_lines/dialogue_count/language; free-text descriptions must first be converted into that structure) to `manage_audio_voices` action=cast; the tool applies deterministic hard filters on gender/age/use_case (accent is a preference, relaxed only when the strict pool is empty) and returns the candidate pool for each character. Weigh the primary voices globally in context (do not reuse the lead/major primary) plus backup voices, then validate and persist with action=save_cast (~/.dsh/dsh-audiogen/cast-selections.json) and generate TTS with the selected voice_id. MiniMax can also design a dedicated voice per character first via `generate_audio(mode=voice_design)` and cast afterwards. Limits: generation consumes upstream API quota; audio content is produced by upstream models; models are restricted to those configured in each channel catalog; voice management is supported only for MiniMax and ElevenLabs channels. When the user mentions "audio / voice / TTS / music / sound effects / AI audio" they mean this plugin; collaborate accordingly.'
 
 function guidanceFor(channels: AudioChannel[], defaultChannelId: string): string {
   if (channels.length === 0) {
-    return `${AUDIOGEN_GUIDANCE} 尚未配置任何渠道：请先在「设置 → 插件 → AI 音频」添加渠道并填写 API 地址与密钥。`
+    return `${AUDIOGEN_GUIDANCE} No channels configured yet: add one in Settings → Plugins → AI Audio and fill in the API URL and key.`
   }
   const table = channels.map(channel => {
-    const aliases = channel.models.map(model => model.alias).join('、')
-    const mark = channel.id === defaultChannelId ? '（默认渠道）' : ''
-    const key = channel.apiKey === '' ? '（未填密钥）' : ''
-    const models = channel.models.length === 0 ? '未配置模型/音色' : `可用模型/音色：${aliases}`
-    return `渠道「${channel.name}」${mark}[${channel.apiUrl}] ${models}${key}`
-  }).join('；')
-  return `${AUDIOGEN_GUIDANCE} 当前渠道与模型：${table}。`
+    const aliases = channel.models.map(model => model.alias).join(', ')
+    const mark = channel.id === defaultChannelId ? ' (default channel)' : ''
+    const key = channel.apiKey === '' ? ' (no key set)' : ''
+    const models = channel.models.length === 0 ? 'no models/voices configured' : `available models/voices: ${aliases}`
+    return `Channel "${channel.name}"${mark} [${channel.apiUrl}] ${models}${key}`
+  }).join('; ')
+  return `${AUDIOGEN_GUIDANCE} Current channels and models: ${table}.`
 }
 
 /**
- * 把随包分发的技能（skills/<id>/SKILL.md，含 frontmatter）同步到 DSH 用户技能根
- * `~/.dsh/skills/<id>/SKILL.md` —— DSH web 会话的 skill-filesystem（standard 等
- * preset 行）会扫描用户根，使会话可直接触发这些技能。仅创建缺失文件，绝不覆盖
- * 用户已有内容；任何失败仅告警，不影响插件本身。
+ * Sync the bundled skills (skills/<id>/SKILL.md with frontmatter) into the DSH user skill root
+ * `~/.dsh/skills/<id>/SKILL.md` — the skill-filesystem of DSH web sessions (in the
+ * standard preset row, etc.) scans the user root so sessions can trigger these skills directly.
+ * Only missing files are created and existing user content is never overwritten; any failure is
+ * a warning only and never affects the plugin itself.
  */
 function syncBundledSkills(): void {
   try {
@@ -123,7 +124,7 @@ function syncBundledSkills(): void {
       copyFileSync(sourceFile, targetFile)
     }
   } catch {
-    // 技能同步为最佳努力：失败不阻断插件启动。
+    // Skill sync is best-effort: a failure must not block plugin startup.
   }
 }
 
@@ -165,7 +166,7 @@ export interface EffectiveConfig {
   defaultChannelId: string
   defaultModel: string
   autoSaveToLibrary: boolean
-  /** 提示词增强模型（"provider|model"；空串 = 跟随 Agent 默认模型）。 */
+  /** Prompt-enhance model ("provider|model"; an empty string = follow the agent default model). */
   enhanceModel: string
   maxConcurrentGenerations: number
 }
@@ -180,7 +181,7 @@ export function apply(ctx: Context, config?: Config): void {
     const secrets: Record<string, string> = { ...(value.channelSecrets ?? {}) }
     const named = channels.map(channel => ({
       ...channel,
-      name: channel.name === '' ? (audioPresetById(channel.preset)?.name ?? '未命名渠道') : channel.name,
+      name: channel.name === '' ? (audioPresetById(channel.preset)?.name ?? 'Untitled channel') : channel.name,
     }))
     const defaultChannelId = typeof value.defaultChannelId === 'string' && named.some(channel => channel.id === value.defaultChannelId)
       ? value.defaultChannelId
@@ -205,18 +206,18 @@ export function apply(ctx: Context, config?: Config): void {
     }
   }
 
-  // 全局并发闸门：所有上游调用（面板路由 + Agent 工具）共享「最大并发生成数」。
+  // Global concurrency gate: every upstream call (panel routes + agent tool) shares the max-concurrent-generations budget.
   const budget = createGenerationBudget(() => resolve().maxConcurrentGenerations)
 
-  // 提示词增强：优先用设置的增强模型（enhanceModel），否则复用 Agent 默认模型
-  // （agent-default-model 设置）；面板与 Agent 工具共用。
+  // Prompt enhance: prefer the configured enhance model (enhanceModel), otherwise reuse the agent default
+  // model (the agent-default-model setting); shared by the panel and the agent tool.
   const enhance = async (prompt: string, mode: AudioMode): Promise<string> => {
     const seam = ctx.get('settings') as unknown as SettingsSeam
-    if (seam?.describe === undefined) throw new AudioGenError('设置服务不可用，无法增强提示词', 'settings-unavailable')
+    if (seam?.describe === undefined) throw new AudioGenError('The settings service is unavailable; cannot enhance the prompt', 'settings-unavailable')
     return enhancePromptText({ settings: seam, llm: () => ctx.get('llm') }, prompt, mode, enhanceSelectionOf(resolve()))
   }
 
-  /** 解析设置的增强模型（"provider|model"）；空/非法值返回 undefined = 跟随默认。 */
+  /** Parse the configured enhance model ("provider|model"); an empty/invalid value returns undefined = follow the default. */
   const enhanceSelectionOf = (config: EffectiveConfig): { provider: string; model: string } | undefined => {
     const raw = config.enhanceModel ?? ''
     const sep = raw.indexOf('|')
@@ -226,18 +227,18 @@ export function apply(ctx: Context, config?: Config): void {
     return provider !== '' && model !== '' ? { provider, model } : undefined
   }
 
-  // 音色推荐：与提示词增强同机制，复用 Agent 默认模型（agent-default-model）。
+  // Voice recommendation: same mechanism as prompt enhance, reusing the agent default model (agent-default-model).
   const recommend = async (
     requirement: string,
     candidates: VendorVoiceEntry[],
     topK: number,
   ): Promise<VoiceRecommendation[]> => {
     const seam = ctx.get('settings') as unknown as SettingsSeam
-    if (seam?.describe === undefined) throw new AudioGenError('设置服务不可用，无法推荐音色', 'settings-unavailable')
+    if (seam?.describe === undefined) throw new AudioGenError('The settings service is unavailable; cannot recommend voices', 'settings-unavailable')
     return recommendVoices({ settings: seam, llm: () => ctx.get('llm') }, requirement, candidates, topK)
   }
 
-  /** 读取「设置 → 模型」目录：各提供方 + 可广播的模型列表（增强模型下拉候选）。 */
+  /** Read the Settings → Models catalog: providers plus the models they advertise (candidates for the enhance-model dropdown). */
   const llmModelOptions = async (): Promise<LlmModelOption[]> => {
     const llm = ctx.get('llm') as {
       listProviders?: () => Array<{ id?: string; name?: string }>

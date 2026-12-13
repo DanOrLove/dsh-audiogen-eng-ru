@@ -1,47 +1,47 @@
 /**
- * 提示词增强：复用 Agent 当前默认模型（设置「模型」里的 provider/model，
- * 即 agent-default-model 命名空间），宿主端发起一次 LLM 调用把用户 prompt
- * 扩展成更适合生成的任务描述。不新增 API key 配置。
+ * Prompt enhancement: reuses the agent's current default model (the provider/model from
+ * Settings → Models, i.e. the agent-default-model namespace); the host makes one LLM call to
+ * expand the user prompt into a task description better suited for generation. No extra API key.
  *
- * 面板「✨ 增强提示词」与 generate_audio 工具的 enhance_prompt 都走这里。
+ * Both the panel's "✨ Enhance prompt" button and the generate_audio enhance_prompt parameter go through here.
  */
 
 import type { AudioMode } from './protocol.ts'
 import { AudioGenError } from './audio-engine.ts'
 
-/** 按生成模式给出增强指令（系统提示）。 */
+/** Enhancement instructions (system prompt) per generation mode. */
 function instructionsFor(mode: AudioMode): string {
   const common = [
-    '你是一个音频提示词增强助手。用户给出一个粗略的音频生成需求，',
-    '请将其扩写为一段可直接提交给音频生成模型的中文或英文描述。',
-    '只输出增强后的描述本身，不要输出任何解释、前后缀、引号或代码块。',
-    '保持用户原始意图，不要改变其核心内容；为最终生成的音频服务。',
-    '描述控制在 200-600 字左右。',
+    'You are an audio prompt enhancement assistant. The user provides a rough audio generation request;',
+    'expand it into a description that can be submitted directly to an audio generation model, in the same language as the user input (Chinese or English).',
+    'Output only the enhanced description itself — no explanations, prefixes/suffixes, quotes or code fences.',
+    'Preserve the user original intent and do not change its core content; serve the final audio generation.',
+    'Keep the description around 200-600 characters.',
   ].join('')
   const perMode: Record<AudioMode, string> = {
-    tts: '这是文本转语音（TTS）任务：让文本更适合朗读——口语化、自然、带合适的情感标签（如 (laughs)、(whisper)），避免生僻多音字和超长句，可适当补足上下文使语句完整，但不要改写原意。',
-    music: '这是音乐生成任务：扩写音乐风格/情绪/乐器/结构/节奏变化/氛围，使用音频模型熟悉的描述词汇（如 cinematic orchestral、lo-fi、bpm、弦乐进出、旋律动机、前中后段结构），如用户未指定可补充风格建议，但保持原方向。',
-    sfx: '这是音效生成任务：扩写声音材质、动作过程、空间感、节奏（先轻后重、清脆短促等）、环境氛围，用具体拟声与材质词，避免抽象概括。',
-    voice_design: '这是音色设计任务：扩写人声/音色特征——性别年龄、音域、音质（低沉/清亮/沙哑）、语速、情绪性格、适用场景，用可感知的描述，方便语音模型合成。',
+    tts: 'This is a text-to-speech (TTS) task: make the text more suitable for reading aloud — conversational, natural, with appropriate emotion tags (e.g. (laughs), (whisper)); avoid hard-to-pronounce words and overly long sentences, add context to complete sentences where needed, but never rewrite the original meaning.',
+    music: 'This is a music generation task: expand the style/mood/instruments/structure/rhythmic changes/atmosphere with vocabulary audio models understand (e.g. cinematic orchestral, lo-fi, bpm, strings entering and exiting, melodic motifs, intro/verse/chorus structure); add style suggestions if the user gave none, but keep the original direction.',
+    sfx: 'This is a sound-effect generation task: expand the sound material, the action process, spatial quality, rhythm (light to heavy, crisp and short, etc.) and ambience with concrete onomatopoeia and material words; avoid abstract generalities.',
+    voice_design: 'This is a voice design task: expand the vocal/voice characteristics — gender and age, range, timbre (low/clear/husky), pace, emotion and personality, suitable use case — with perceivable descriptions that help a speech model synthesize it.',
   }
   return common + perMode[mode]
 }
 
 export interface PromptEnhanceDeps {
-  /** DSH 设置 seam（读 agent-default-model）。 */
+  /** DSH settings seam (reads agent-default-model). */
   settings: { describe(options?: { redactSecrets?: boolean }): Array<{ ns: unknown; value?: unknown }> }
-  /** 宿主 LLM 运行时访问器（延迟读取，调用时才获取）。 */
+  /** Host LLM runtime accessor (read lazily, resolved at call time). */
   llm?: () => unknown
 }
 
-/** 设置中显式选择的增强模型（provider + model）。 */
+/** The enhance model explicitly chosen in settings (provider + model). */
 export interface EnhanceModelSelection {
   provider: string
   model: string
 }
 
-/** 读取 Agent 默认模型并调用 LLM 增强，返回增强后的文本。
- *  @param override - 用户设置的增强模型；缺省/为空时回退到 agent-default-model。 */
+/** Read the agent default model, call the LLM to enhance, and return the enhanced text.
+ *  @param override - the enhance model chosen by the user; when missing/empty, fall back to agent-default-model. */
 export async function enhancePromptText(
   deps: PromptEnhanceDeps,
   prompt: string,
@@ -49,7 +49,7 @@ export async function enhancePromptText(
   override?: EnhanceModelSelection,
 ): Promise<string> {
   const text = prompt.trim()
-  if (text === '') throw new AudioGenError('提示词为空，无法增强', 'enhance-empty-prompt')
+  if (text === '') throw new AudioGenError('The prompt is empty; nothing to enhance', 'enhance-empty-prompt')
   const selected = override !== undefined && override.provider.trim() !== '' && override.model.trim() !== ''
     ? { provider: override.provider.trim(), model: override.model.trim() }
     : undefined
@@ -60,11 +60,11 @@ export async function enhancePromptText(
   const provider = typeof value.provider === 'string' && value.provider.trim() !== '' ? value.provider.trim() : ''
   const model = typeof value.model === 'string' && value.model.trim() !== '' ? value.model.trim() : ''
   if (provider === '' || model === '') {
-    throw new AudioGenError('未找到 Agent 默认模型（agent-default-model）：请先在「设置 → 模型」中配置默认模型', 'no-default-model')
+    throw new AudioGenError('No agent default model found (agent-default-model): configure a default model in Settings → Models first', 'no-default-model')
   }
   const runtime = deps.llm?.() as { stream?: (options: unknown) => AsyncIterable<unknown> } | undefined
   if (runtime === undefined || runtime.stream === undefined) {
-    throw new AudioGenError('宿主 LLM 服务不可用（ctx.llm 未注册）', 'llm-unavailable')
+    throw new AudioGenError('The host LLM service is unavailable (ctx.llm is not registered)', 'llm-unavailable')
   }
   const controller = new AbortController()
   const timer = setTimeout(() => controller.abort(new DOMException('The operation timed out.', 'TimeoutError')), 30_000)
@@ -75,9 +75,9 @@ export async function enhancePromptText(
     for await (const chunk of runtime.stream({
       provider,
       model,
-      // dsh-llm 的 Message.content 是 ContentBlock[]（如 [{ type: 'text', text }]），不是纯字符串；
-      // 传字符串会在适配器 contentHasImage() 里抛 "content.some is not a function"，
-      // 主机把该异常转成终止的 finish/error 分片，导致下面永远收集不到文本。
+      // dsh-llm's Message.content is a ContentBlock[] (e.g. [{ type: 'text', text }]), not a plain string;
+      // passing a string makes the adapter contentHasImage() throw "content.some is not a function", and the host
+      // turns that exception into a terminal finish/error chunk, so the text below is never collected.
       messages: [{ role: 'user', content: [{ type: 'text', text }] }],
       system: instructionsFor(mode),
       temperature: 0.7,
@@ -94,7 +94,7 @@ export async function enhancePromptText(
         && record.reason.kind !== 'stop' && record.reason.kind !== undefined && terminalFailure === '') {
         const failure = record.reason.failure
         terminalFailure = typeof failure?.message === 'string' && failure.message.trim() !== ''
-          ? `${failure.message}${typeof failure.code === 'string' ? `（${failure.code}）` : ''}`
+          ? `${failure.message}${typeof failure.code === 'string' ? ` (${failure.code})` : ''}`
           : `stream ${record.reason.kind}`
       }
     }
@@ -104,14 +104,14 @@ export async function enhancePromptText(
   const result = stripFences(output.trim())
   if (result === '') {
     if (terminalFailure !== '') {
-      throw new AudioGenError(`增强失败：LLM 调用出错（${terminalFailure}）。请检查「设置 → 模型」的默认模型是否可用`, 'enhance-llm-error')
+      throw new AudioGenError(`Enhancement failed: the LLM call errored (${terminalFailure}). Check that the default model in Settings → Models is usable`, 'enhance-llm-error')
     }
-    throw new AudioGenError('模型未返回增强内容：请检查「设置 → 模型」的默认模型是否可用（或稍后重试）', 'enhance-empty-result')
+    throw new AudioGenError('The model returned no enhanced content: check that the default model in Settings → Models is usable (or retry later)', 'enhance-empty-result')
   }
   return result
 }
 
-/** 去掉模型可能包裹的 ``` 代码围栏。 */
+/** Strip any ``` code fences the model may have wrapped around the text. */
 function stripFences(value: string): string {
   if (value === '') return value
   const withoutFence = value.replace(/^```[a-zA-Z]*\s*\n?/, '').replace(/\n?```\s*$/, '')

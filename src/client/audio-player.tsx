@@ -71,15 +71,15 @@ export function AudioPlayer(props: {
         onTimeUpdate={event => setCurrent(event.currentTarget.currentTime)}
         onLoadedMetadata={event => setDuration(event.currentTarget.duration)}
       />
-      <button type="button" className={css.playButton} aria-label={playing ? '暂停' : '播放'} onClick={toggle}>
+      <button type="button" className={css.playButton} aria-label={playing ? 'Pause' : 'Play'} onClick={toggle}>
         {playing ? <PauseIcon /> : <PlayIcon />}
       </button>
-      <div className={css.track} role="slider" aria-label="播放进度" aria-valuemin={0} aria-valuemax={Math.round(duration)} aria-valuenow={Math.round(current)} onClick={seek}>
+      <div className={css.track} role="slider" aria-label="Playback position" aria-valuemin={0} aria-valuemax={Math.round(duration)} aria-valuenow={Math.round(current)} onClick={seek}>
         <div className={css.trackFill} style={{ width: `${percent}%` }} />
         <div className={css.trackKnob} style={{ left: `${percent}%` }} />
       </div>
       <span className={css.time}>{format(current)}{duration > 0 ? ` / ${format(duration)}` : ''}</span>
-      <button type="button" className={css.muteButton} aria-label={muted ? '取消静音' : '静音'} onClick={toggleMute}>
+      <button type="button" className={css.muteButton} aria-label={muted ? 'Unmute' : 'Mute'} onClick={toggleMute}>
         {muted ? <MuteIcon /> : <VolumeIcon />}
       </button>
     </div>

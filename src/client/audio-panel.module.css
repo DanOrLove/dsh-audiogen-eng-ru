@@ -1,5 +1,5 @@
 /**
- * AI 音频 panel styles: tab shell, studio (form / results / history),
+ * AI Audio panel styles: tab shell, studio (form / results / history),
  * custom audio player, «save to library» dialog and toast.
  *
  * Every surface rides the dsh --dsw-alias-* design tokens so the panel follows
@@ -951,7 +951,7 @@
   .toast { animation-duration: 1ms; }
 }
 
-/* 多模型对比 */
+/* Multi-model comparison */
 .modelCheckList {
   max-height: 180px;
   overflow-y: auto;
@@ -1003,7 +1003,7 @@
   color: var(--dsw-alias-label-tertiary, #9ca3af);
 }
 
-/* 每模型参数覆盖矩阵 */
+/* Per-model parameter override matrix */
 .overrideTable {
   display: flex;
   flex-direction: column;
@@ -1038,7 +1038,7 @@
   white-space: normal;
 }
 
-/* 任务列表 */
+/* Task list */
 .taskList {
   display: flex;
   flex-direction: column;
@@ -1099,7 +1099,7 @@
   gap: 6px;
 }
 
-/* 历史记录分类 */
+/* History categories */
 .historyTabs {
   display: flex;
   flex-wrap: wrap;
@@ -1118,7 +1118,7 @@
 }
 
 .historyTab[data-active='true'] {
-  /* 半透明交互强调色（亮色=深色 tint，暗色=白色 tint），避免选中整块白底 */
+  /* Translucent interaction accent (light = dark tint, dark = white tint) so a selected block is not pure white */
   background: var(--dsw-alias-interactive-bg-hover-accent, rgba(38, 49, 72, 0.14));
   color: var(--dsw-alias-label-primary, #1f2328);
   font-weight: 600;
@@ -1130,7 +1130,7 @@
   color: var(--dsw-alias-label-tertiary, #9ca3af);
 }
 
-/* 对比任务卡 */
+/* Comparison task card */
 .historyCompareSummary {
   display: flex;
   align-items: center;
@@ -1177,7 +1177,7 @@
   white-space: nowrap;
 }
 
-/* 表单分区与两列排布 */
+/* Form sections and two-column layout */
 .formSection {
   font-size: 11px;
   font-weight: 700;
@@ -1203,14 +1203,14 @@
   grid-column: 1 / -1;
 }
 
-/* 勾选纯音乐后禁用的歌词框 */
+/* Lyrics box disabled when instrumental is checked */
 .textarea:disabled {
   opacity: 0.55;
   cursor: not-allowed;
   background: var(--dsw-alias-bg-layer-2, #f3f4f6);
 }
 
-/* 模式胶囊 */
+/* Mode pills */
 .modeIcon {
   font-size: 13px;
   margin-right: 4px;
@@ -1223,7 +1223,7 @@
   font-weight: 600;
 }
 
-/* 任务细进度条 */
+/* Task sub-progress bar */
 .taskBar {
   display: block;
   flex: 1;
@@ -1242,7 +1242,7 @@
   transition: width 0.3s;
 }
 
-/* 历史行内图标操作 */
+/* Inline history icon actions */
 .historyIcon {
   width: 26px;
   height: 26px;
@@ -1262,11 +1262,11 @@
   color: var(--dsw-alias-label-primary, #1f2328);
 }
 
-.historyIcon[title^='删除']:hover {
+.historyIcon[title^='Delete']:hover {
   color: var(--dsw-alias-state-error-primary, #dc2626);
 }
 
-/* 历史 prompt 两行截断 */
+/* History prompt two-line clamp */
 .historyPrompt {
   display: -webkit-box;
   -webkit-line-clamp: 2;
@@ -1274,9 +1274,9 @@
   overflow: hidden;
 }
 
-/* ------------------------------------------------------- P3 打磨：响应式与统一质感 */
+/* ------------------------------------------------ P3 polish: responsive layout and unified texture */
 
-/* 焦点态统一（键盘可达性） */
+/* Unified focus state (keyboard accessibility) */
 .input:focus-visible,
 .select:focus-visible,
 .textarea:focus-visible,
@@ -1293,7 +1293,7 @@
   outline-offset: 2px;
 }
 
-/* 中窄屏：历史移到下方整行 */
+/* Medium/narrow screens: history moves below as a full row */
 @media (max-width: 1100px) {
   .studio {
     flex-wrap: wrap;
@@ -1306,7 +1306,7 @@
   }
 }
 
-/* 窄屏：单列堆叠 */
+/* Narrow screens: single-column stack */
 @media (max-width: 720px) {
   .formCol {
     width: 100%;
@@ -1319,7 +1319,7 @@
   }
 }
 
-/* 提示词增强 */
+/* Prompt enhance */
 .formSectionRow {
   display: flex;
   align-items: flex-end;
@@ -1361,7 +1361,7 @@
   margin-top: -4px;
 }
 
-/* ------------------------------------------------ 音色推荐（studio 模式） */
+/* -------------------------------------- Voice recommendation (studio mode) */
 .recVoiceRow {
   display: flex;
   align-items: flex-start;

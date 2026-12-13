@@ -20,10 +20,10 @@ function timeAgo(ts: number): string {
   const minute = 60_000
   const hour = 60 * minute
   const day = 24 * hour
-  if (diff < minute) return '刚刚'
-  if (diff < hour) return `${Math.floor(diff / minute)} 分钟前`
-  if (diff < day) return `${Math.floor(diff / hour)} 小时前`
-  if (diff < 7 * day) return `${Math.floor(diff / day)} 天前`
+  if (diff < minute) return 'just now'
+  if (diff < hour) return `${Math.floor(diff / minute)} minutes ago`
+  if (diff < day) return `${Math.floor(diff / hour)} hours ago`
+  if (diff < 7 * day) return `${Math.floor(diff / day)} days ago`
   const date = new Date(ts)
   return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`
 }
@@ -122,9 +122,9 @@ export function LibraryView(props: {
   }, [entries])
 
   const detail = entries.find(entry => entry.id === detailId) ?? null
-  /** Voice ID：provenance 优先；旧记录未写入时从 files[].voiceId 兜底。 */
+  /** Voice ID: provenance first; for old records that did not store it, fall back to files[].voiceId. */
   const drawerVoiceId = detail?.provenance.voiceId ?? detail?.files.find(file => file.voiceId !== undefined)?.voiceId
-  /** 音色设计音频对应的试听文本：provenance.previewText 优先，旧记录从 params 快照兜底。 */
+  /** Preview text of a voice-design audio: provenance.previewText first; for old records fall back to the params snapshot. */
   const drawerPreviewTextRaw =
     detail?.provenance.previewText ?? (typeof detail?.provenance.params?.['previewText'] === 'string' ? detail.provenance.params['previewText'] as string : undefined)
   const drawerPreviewText = typeof drawerPreviewTextRaw === 'string' && drawerPreviewTextRaw.trim() !== '' ? drawerPreviewTextRaw.trim() : undefined
@@ -153,9 +153,9 @@ export function LibraryView(props: {
         return next
       })
       if (detailId !== null && ids.includes(detailId)) setDetailId(null)
-      props.showToast(`已删除 ${ids.length} 个资源`)
+      props.showToast(`Deleted ${ids.length} resource(s)`)
     } catch (err) {
-      props.showToast(err instanceof Error ? err.message : '删除失败')
+      props.showToast(err instanceof Error ? err.message : 'Delete failed')
     } finally {
       setBusy(false)
       setConfirmDelete(null)
@@ -168,7 +168,7 @@ export function LibraryView(props: {
       setCopied(key)
       window.setTimeout(() => setCopied(null), 1400)
     } catch {
-      props.showToast('复制失败')
+      props.showToast('Copy failed')
     }
   }
 
@@ -193,19 +193,19 @@ export function LibraryView(props: {
       const result = await api.libraryUpdate({
         id: detail.id,
         name: draft.name,
-        tags: draft.tags.split(/[,，、\n]/).map(tag => tag.trim()).filter(tag => tag !== ''),
+        tags: draft.tags.split(/[,\uFF0C\u3001\n]/).map(tag => tag.trim()).filter(tag => tag !== ''),
         note: draft.note,
         type: draft.type,
         ...((draft.type === 'voice' || draft.type === 'tts') && draft.category.trim() !== '' ? { category: draft.category.trim() } : {}),
       })
       if (!result.ok || result.entry === undefined) {
-        props.showToast(result.message ?? '保存失败')
+        props.showToast(result.message ?? 'Save failed')
         return
       }
       setEntries(current => current.map(entry => entry.id === result.entry!.id ? result.entry! : entry))
-      props.showToast('资源已更新')
+      props.showToast('Resource updated')
     } catch (err) {
-      props.showToast(err instanceof Error ? err.message : '保存失败')
+      props.showToast(err instanceof Error ? err.message : 'Save failed')
     } finally {
       setBusy(false)
     }
@@ -220,9 +220,9 @@ export function LibraryView(props: {
       }
       await load()
       setSelected(new Set())
-      props.showToast(`已移动 ${selected.size} 个资源`)
+      props.showToast(`Moved ${selected.size} resource(s)`)
     } catch (err) {
-      props.showToast(err instanceof Error ? err.message : '移动失败')
+      props.showToast(err instanceof Error ? err.message : 'Move failed')
     } finally {
       setBusy(false)
     }
@@ -240,12 +240,12 @@ export function LibraryView(props: {
             className={css.searchInput}
             value={keyword}
             onChange={event => setKeyword(event.target.value)}
-            placeholder="搜索名称、标签、提示词、模型…"
+            placeholder="Search name, tag, prompt, model…"
           />
         </label>
         <div className={css.typeChips}>
           <button type="button" className={css.chip} data-active={typeFilter === 'all' ? 'true' : 'false'} onClick={() => setTypeFilter('all')}>
-            全部 <span className={css.chipCount}>{typeCounts.all}</span>
+            All <span className={css.chipCount}>{typeCounts.all}</span>
           </button>
           {TYPE_ORDER.map(type => (
             <button key={type} type="button" className={css.chip} data-active={typeFilter === type ? 'true' : 'false'} onClick={() => setTypeFilter(type)}>
@@ -257,11 +257,11 @@ export function LibraryView(props: {
 
       {typeFilter !== 'all' && currentCategoryOptions.length > 0 ? (
         <div className={css.filterRow}>
-          <span className={css.filterLabel}>分类</span>
-          <button type="button" className={css.smallChip} data-active={categoryFilter === 'all' ? 'true' : 'false'} onClick={() => setCategoryFilter('all')}>全部</button>
+          <span className={css.filterLabel}>Category</span>
+          <button type="button" className={css.smallChip} data-active={categoryFilter === 'all' ? 'true' : 'false'} onClick={() => setCategoryFilter('all')}>All</button>
           {currentCategoryOptions.map(category => (
             <button key={category} type="button" className={css.smallChip} data-active={categoryFilter === category ? 'true' : 'false'} onClick={() => setCategoryFilter(category)}>
-              {typeFilter === 'voice' ? ({ male: '男声', female: '女声', custom: '未分级' }[category] ?? category) : category}
+              {typeFilter === 'voice' ? ({ male: 'Male', female: 'Female', custom: 'Uncategorized' }[category] ?? category) : category}
             </button>
           ))}
         </div>
@@ -269,7 +269,7 @@ export function LibraryView(props: {
 
       {tags.length > 0 ? (
         <div className={css.filterRow}>
-          <span className={css.filterLabel}>标签</span>
+          <span className={css.filterLabel}>Tags</span>
           {tags.map(([tag, count]) => (
             <button key={tag} type="button" className={css.smallChip} data-active={tagFilter === tag ? 'true' : 'false'} onClick={() => setTagFilter(tagFilter === tag ? null : tag)}>
               {tag} <span className={css.chipCount}>{count}</span>
@@ -279,11 +279,11 @@ export function LibraryView(props: {
       ) : null}
 
       <div className={css.listHead}>
-        <span className={css.listCount}>{filtered.length} 个资源</span>
+        <span className={css.listCount}>{filtered.length} resources</span>
         <div className={css.listActions}>
           {batchMode ? (
             <>
-              <span className={css.selCount}>已选 {selected.size}</span>
+              <span className={css.selCount}>{selected.size} selected</span>
               <select
                 className={css.smallSelect}
                 value={batchTypeSelect}
@@ -294,12 +294,12 @@ export function LibraryView(props: {
               >
                 {TYPE_ORDER.map(type => <option key={type} value={type}>{LIBRARY_TYPE_LABELS[type]}</option>)}
               </select>
-              <input className={css.smallSelect} list="library-category-options" placeholder="分类（可选）" value={batchCategorySelect} onChange={event => setBatchCategorySelect(event.target.value)} />
+              <input className={css.smallSelect} list="library-category-options" placeholder="Category (optional)" value={batchCategorySelect} onChange={event => setBatchCategorySelect(event.target.value)} />
               <datalist id="library-category-options">
                 {(categoriesOf.get(batchTypeSelect) ?? []).map(category => <option key={category} value={category} />)}
               </datalist>
               <button type="button" className={css.ghostBtn} disabled={busy || selected.size === 0} onClick={() => void batchMoveCategory(batchCategorySelect, batchTypeSelect)}>
-                <CheckIcon /> 移动
+                <CheckIcon /> Move
               </button>
               <button
                 type="button"
@@ -310,32 +310,32 @@ export function LibraryView(props: {
                   else setConfirmDelete('batch')
                 }}
               >
-                <TrashIcon /> {confirmDelete === 'batch' ? '确认删除' : '批量删除'}
+                <TrashIcon /> {confirmDelete === 'batch' ? 'Confirm delete' : 'Delete selected'}
               </button>
               <button type="button" className={css.ghostBtn} onClick={() => { setBatchMode(false); setSelected(new Set()); setConfirmDelete(null) }}>
-                退出
+                Exit
               </button>
             </>
           ) : (
             <button type="button" className={css.ghostBtn} onClick={() => setBatchMode(true)}>
-              多选管理
+              Select multiple
             </button>
           )}
         </div>
       </div>
 
-      {loading ? <p className={css.stateNote}>加载中…</p> : null}
+      {loading ? <p className={css.stateNote}>Loading…</p> : null}
       {error !== null ? (
         <div className={css.stateNote} data-error>
           <p>{error}</p>
-          <p>若提示 not found / 404：插件宿主尚未加载新代码，请重启 `dsh web` 后在浏览器强制刷新（Cmd+Shift+R）。</p>
+          <p>If you see not found / 404: the plugin host has not loaded the new code yet — restart `dsh web`, then hard-refresh the browser (Cmd+Shift+R).</p>
         </div>
       ) : null}
       {!loading && error === null && filtered.length === 0 ? (
         <div className={css.empty}>
           <span className={css.emptyIcon}>🎧</span>
-          <p>资源库还是空的</p>
-          <p className={css.emptyHint}>在生成页点击「加入资源库」，把满意的音频沉淀为可管理的资源</p>
+          <p>The library is still empty</p>
+          <p className={css.emptyHint}>Click "Add to library" on the Studio page to turn audio you like into manageable assets</p>
         </div>
       ) : null}
 
@@ -375,9 +375,9 @@ export function LibraryView(props: {
               ) : null}
               <div className={css.cardFoot}>
                 {entry.category !== undefined && entry.category !== '' ? (
-                  <span className={css.metaChip}>{entry.type === 'voice' ? ({ male: '男声', female: '女声', custom: '未分级' }[entry.category] ?? entry.category) : entry.category}</span>
+                  <span className={css.metaChip}>{entry.type === 'voice' ? ({ male: 'Male', female: 'Female', custom: 'Uncategorized' }[entry.category] ?? entry.category) : entry.category}</span>
                 ) : null}
-                {entry.provenance.model !== undefined ? <span className={css.metaChip} title={`模型：${entry.provenance.model}`}>{entry.provenance.model}</span> : null}
+                {entry.provenance.model !== undefined ? <span className={css.metaChip} title={`Model: ${entry.provenance.model}`}>{entry.provenance.model}</span> : null}
                 {fileCount > 1 ? <span className={css.metaChip}>×{fileCount}</span> : null}
                 {entry.tags.length > 0 ? <span className={css.metaChip} data-tag>{entry.tags[0]}{entry.tags.length > 1 ? ` +${entry.tags.length - 1}` : ''}</span> : null}
               </div>
@@ -391,7 +391,7 @@ export function LibraryView(props: {
           <aside className={css.drawer} onClick={event => event.stopPropagation()}>
             <header className={css.drawerHead}>
               <strong className={css.drawerTitle}>{detail.name}</strong>
-              <button type="button" className={css.iconBtn} aria-label="关闭" onClick={() => setDetailId(null)}>×</button>
+              <button type="button" className={css.iconBtn} aria-label="Close" onClick={() => setDetailId(null)}>×</button>
             </header>
 
             <div className={css.drawerBody}>
@@ -408,81 +408,81 @@ export function LibraryView(props: {
 
               {draft !== null ? (
                 <div className={css.drawerSection}>
-                  <div className={css.drawerLabel}>编辑</div>
+                  <div className={css.drawerLabel}>Edit</div>
                   <label className={css.drawerField}>
-                    <span>名称</span>
+                    <span>Name</span>
                     <input className={css.input} value={draft.name} onChange={event => setDraft({ ...draft, name: event.target.value })} />
                   </label>
                   <label className={css.drawerField}>
-                    <span>标签（逗号分隔）</span>
+                    <span>Tags (comma-separated)</span>
                     <input className={css.input} value={draft.tags} onChange={event => setDraft({ ...draft, tags: event.target.value })} />
                   </label>
                   <label className={css.drawerField}>
-                    <span>备注</span>
+                    <span>Notes</span>
                     <textarea className={css.textarea} rows={2} value={draft.note} onChange={event => setDraft({ ...draft, note: event.target.value })} />
                   </label>
                   <div className={css.drawerSplit}>
                     <label className={css.drawerField}>
-                      <span>类型</span>
+                      <span>Type</span>
                       <select className={css.input} value={draft.type} onChange={event => setDraft({ ...draft, type: event.target.value as LibraryType, category: '' })}>
                         {TYPE_ORDER.map(type => <option key={type} value={type}>{LIBRARY_TYPE_LABELS[type]}</option>)}
                       </select>
                     </label>
                     {(draft.type === 'voice' || draft.type === 'tts') ? (
                       <label className={css.drawerField}>
-                        <span>{draft.type === 'voice' ? '分级（男/女）' : '音色键'}</span>
-                        <input className={css.input} list="library-category-options" value={draft.category} onChange={event => setDraft({ ...draft, category: event.target.value })} placeholder={draft.type === 'voice' ? 'male / female / custom' : 'voice 键'} />
+                        <span>{draft.type === 'voice' ? 'Category (male/female)' : 'Voice key'}</span>
+                        <input className={css.input} list="library-category-options" value={draft.category} onChange={event => setDraft({ ...draft, category: event.target.value })} placeholder={draft.type === 'voice' ? 'male / female / custom' : 'voice key'} />
                       </label>
                     ) : null}
                   </div>
-                  <button type="button" className={css.primaryBtn} disabled={busy} onClick={() => void saveDraft()}><CheckIcon /> 保存修改</button>
+                  <button type="button" className={css.primaryBtn} disabled={busy} onClick={() => void saveDraft()}><CheckIcon /> Save changes</button>
                 </div>
               ) : null}
 
               <div className={css.drawerSection}>
-                <div className={css.drawerLabel}>来源（可追溯）</div>
+                <div className={css.drawerLabel}>Provenance (traceable)</div>
                 <div className={css.provenance}>
-                  <div className={css.provRow}><span className={css.provKey}>类型</span><span className={css.provValue}>{LIBRARY_TYPE_LABELS[detail.type]} · {detail.provenance.mode}</span></div>
-                  {detail.provenance.channel !== undefined ? <div className={css.provRow}><span className={css.provKey}>渠道</span><span className={css.provValue}>{detail.provenance.channel}</span></div> : null}
-                  {detail.provenance.apiUrl !== undefined ? <div className={css.provRow}><span className={css.provKey}>API 地址</span><span className={`${css.provValue} ${css.mono}`}>{detail.provenance.apiUrl}</span></div> : null}
+                  <div className={css.provRow}><span className={css.provKey}>Type</span><span className={css.provValue}>{LIBRARY_TYPE_LABELS[detail.type]} · {detail.provenance.mode}</span></div>
+                  {detail.provenance.channel !== undefined ? <div className={css.provRow}><span className={css.provKey}>Channel</span><span className={css.provValue}>{detail.provenance.channel}</span></div> : null}
+                  {detail.provenance.apiUrl !== undefined ? <div className={css.provRow}><span className={css.provKey}>API URL</span><span className={`${css.provValue} ${css.mono}`}>{detail.provenance.apiUrl}</span></div> : null}
                   {detail.provenance.model !== undefined ? (
                     <div className={css.provRow}>
-                      <span className={css.provKey}>模型</span>
+                      <span className={css.provKey}>Model</span>
                       <span className={css.provValue}>{detail.provenance.model}{detail.provenance.upstream !== undefined && detail.provenance.upstream !== detail.provenance.model ? ` → ${detail.provenance.upstream}` : ''}</span>
                     </div>
                   ) : null}
-                  {detail.provenance.voice !== undefined ? <div className={css.provRow}><span className={css.provKey}>音色</span><span className={css.provValue}>{detail.provenance.voice}</span></div> : null}
+                  {detail.provenance.voice !== undefined ? <div className={css.provRow}><span className={css.provKey}>Voice</span><span className={css.provValue}>{detail.provenance.voice}</span></div> : null}
                   {drawerVoiceId !== undefined ? (
                     <div className={css.provRow}>
                       <span className={css.provKey}>Voice ID</span>
                       <span className={css.provValue}>
                         <code className={css.code}>{drawerVoiceId}</code>
-                        <button type="button" className={css.iconBtn} title="复制 Voice ID" onClick={() => void copyText(drawerVoiceId, `vid-${detail.id}`)}>
+                        <button type="button" className={css.iconBtn} title="Copy Voice ID" onClick={() => void copyText(drawerVoiceId, `vid-${detail.id}`)}>
                           {copied === `vid-${detail.id}` ? <CheckIcon /> : <CopyIcon />}
                         </button>
                       </span>
                     </div>
                   ) : null}
-                  <div className={css.provRow}><span className={css.provKey}>提示词</span><span className={`${css.provValue} ${css.promptText}`}>{detail.provenance.prompt || '—'}</span></div>
+                  <div className={css.provRow}><span className={css.provKey}>Prompt</span><span className={`${css.provValue} ${css.promptText}`}>{detail.provenance.prompt || '—'}</span></div>
                   {drawerPreviewText !== undefined ? (
-                    <div className={css.provRow}><span className={css.provKey}>试听文本</span><span className={`${css.provValue} ${css.promptText}`}>{drawerPreviewText}</span></div>
+                    <div className={css.provRow}><span className={css.provKey}>Preview text</span><span className={`${css.provValue} ${css.promptText}`}>{drawerPreviewText}</span></div>
                   ) : null}
-                  <div className={css.provRow}><span className={css.provKey}>创建时间</span><span className={css.provValue}>{new Date(detail.createdAt).toLocaleString('zh-CN', { hour12: false })}</span></div>
+                  <div className={css.provRow}><span className={css.provKey}>Created</span><span className={css.provValue}>{new Date(detail.createdAt).toLocaleString('en-US', { hour12: false })}</span></div>
                   {detail.provenance.params !== undefined ? (
                     <div className={css.provRow}>
-                      <span className={css.provKey}>生成参数</span>
+                      <span className={css.provKey}>Generation parameters</span>
                       <span className={css.provValue}>
                         <details className={css.paramsDetails}>
-                          <summary>查看参数快照</summary>
+                          <summary>View parameter snapshot</summary>
                           <pre className={css.code}>{JSON.stringify(detail.provenance.params, null, 2)}</pre>
                         </details>
-                        <button type="button" className={css.iconBtn} title="复制参数 JSON" onClick={() => void copyText(JSON.stringify(detail.provenance.params, null, 2), `params-${detail.id}`)}>
+                        <button type="button" className={css.iconBtn} title="Copy parameter JSON" onClick={() => void copyText(JSON.stringify(detail.provenance.params, null, 2), `params-${detail.id}`)}>
                           {copied === `params-${detail.id}` ? <CheckIcon /> : <CopyIcon />}
                         </button>
                       </span>
                     </div>
                   ) : null}
-                  <div className={css.provRow}><span className={css.provKey}>文件</span><span className={`${css.provValue} ${css.mono}`}>{detail.files.length} 段 · {detail.files.map(file => file.rel).join('，')}</span></div>
+                  <div className={css.provRow}><span className={css.provKey}>Files</span><span className={`${css.provValue} ${css.mono}`}>{detail.files.length} file(s) · {detail.files.map(file => file.rel).join(', ')}</span></div>
                 </div>
               </div>
 
@@ -501,7 +501,7 @@ export function LibraryView(props: {
                       setDetailId(null)
                     }}
                   >
-                    <MicIcon /> 用此音色去 TTS
+                    <MicIcon /> Use this voice for TTS
                   </button>
                 ) : null}
                 <button
@@ -513,7 +513,7 @@ export function LibraryView(props: {
                   }}
                   disabled={busy}
                 >
-                  <TrashIcon /> {confirmDelete === detail.id ? '确认删除' : '删除资源'}
+                  <TrashIcon /> {confirmDelete === detail.id ? 'Confirm delete' : 'Delete resource'}
                 </button>
               </div>
             </div>

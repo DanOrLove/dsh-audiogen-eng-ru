@@ -1,7 +1,7 @@
 /**
- * voice-cast 单元测试：角色画像解析/归一化、硬过滤（gender/age/use_case 严格、
- * accent 可放松）、save_cast 校验（成员校验/备份补齐/复用警告）与选定记录落盘。
- * 运行：pnpm test（vitest）
+ * voice-cast unit tests: character-profile parsing/normalization, hard filtering (gender/age/use_case strict,
+ * accent relaxable), save_cast validation (membership/backup filling/reuse warnings) and persisting selections.
+ * Run: pnpm test (vitest)
  */
 import { test, afterAll } from 'vitest'
 import assert from 'node:assert/strict'
@@ -24,6 +24,27 @@ import {
 import type { AudioChannel } from '../src/audio-engine.ts'
 import { AudioGenError } from '../src/audio-engine.ts'
 import type { VendorVoiceEntry } from '../src/voice-manager.ts'
+
+// CJK labels are written as unicode escapes so this test source stays ASCII. The normalizer
+// accepts both English and CJK labels, which real Chinese-language character profiles use.
+const zh = {
+  male: '\u7537',
+  female: '\u5973',
+  maleLabel: '\u7537\u6027',
+  femaleLabel: '\u5973\u6027',
+  unknown: '\u672a\u77e5',
+  old: '\u8001\u5e74',
+  elderly: '\u82b1\u7532\u8001\u4eba',
+  middle: '\u4e2d\u5e74',
+  chubbyMan: '\u80a5\u80d6\u7537\u5b50',
+  teenGirl: '\u5c11\u5973',
+  teen: '\u5c11\u5e74',
+  young: '\u9752\u5e74',
+  grown: '\u6210\u5e74',
+  low: '\u4f4e\u6c89',
+  cold: '\u51b7\u6de1',
+  separator: '\u3001',
+} as const
 
 interface FakeRoute {
   url: string
@@ -61,101 +82,112 @@ const minimaxChannel: AudioChannel = {
 
 const pool: VendorVoiceEntry[] = [
   {
-    provider: 'elevenlabs', voice_id: 'v_low_male', name: '深沉男声', source: 'shared',
+    provider: 'elevenlabs', voice_id: 'v_low_male', name: 'Low Male', source: 'shared',
     deletable: false, language: 'en', accent: 'british', gender: 'male', age: 'young',
-    use_case: 'characters_animation', description: '低沉年轻男声', preview_url: 'https://x/v1.mp3',
+    use_case: 'characters_animation', description: 'low young male voice', preview_url: 'https://x/v1.mp3',
   },
   {
-    provider: 'elevenlabs', voice_id: 'v_bright_female', name: '清脆少女', source: 'shared',
+    provider: 'elevenlabs', voice_id: 'v_bright_female', name: 'Bright Female', source: 'shared',
     deletable: false, language: 'en', accent: 'british', gender: 'female', age: 'young',
-    use_case: 'characters_animation', description: '清亮甜美少女声',
+    use_case: 'characters_animation', description: 'clear sweet young female voice',
   },
   {
-    provider: 'elevenlabs', voice_id: 'v_british_female2', name: '英音女声2', source: 'shared',
+    provider: 'elevenlabs', voice_id: 'v_british_female2', name: 'British Female 2', source: 'shared',
     deletable: false, language: 'en', accent: 'british', gender: 'female', age: 'young',
-    use_case: 'characters_animation', description: '英式青年女性后备音色',
+    use_case: 'characters_animation', description: 'British young female backup voice',
   },
   {
-    provider: 'elevenlabs', voice_id: 'v_american_female', name: '美音御姐', source: 'shared',
+    provider: 'elevenlabs', voice_id: 'v_american_female', name: 'American Female', source: 'shared',
     deletable: false, language: 'en', accent: 'american', gender: 'female', age: 'middle_aged',
-    use_case: 'characters_animation', description: '美式成熟女性声',
+    use_case: 'characters_animation', description: 'American mature female voice',
   },
   {
-    provider: 'elevenlabs', voice_id: 'v_owned_female', name: '自建音色', source: 'owned',
+    provider: 'elevenlabs', voice_id: 'v_owned_female', name: 'Custom Voice', source: 'owned',
     deletable: true, language: 'en', accent: 'british', gender: 'female', age: 'young',
   },
 ]
 
 // ------------------------------------------------------------ parsing
 
-test('parseCharacterProfiles 接受数组/对象/JSON 字符串/多字段形态', () => {
+test('parseCharacterProfiles accepts arrays/objects/JSON strings/multi-field shapes', () => {
   const fromArray = parseCharacterProfiles([
-    { character_name: '慕声', gender: '男性', age_stage: '少年', voice_traits: '低沉、冷淡', appearance: ['少年；高马尾'] },
+    { character_name: 'Musheng', gender: 'male', age_stage: 'teen', voice_traits: 'low, cold', appearance: ['teen; high ponytail'] },
   ])
-  assert.equal(fromArray[0]!.character_name, '慕声')
-  assert.equal(fromArray[0]!.character_id, 'char_u6155_u58f0')
-  assert.deepEqual(fromArray[0]!.voice_traits, ['低沉', '冷淡'])
+  assert.equal(fromArray[0]!.character_name, 'Musheng')
+  assert.equal(fromArray[0]!.character_id, 'char_musheng')
+  assert.deepEqual(fromArray[0]!.voice_traits, ['low', 'cold'])
 
   const fromObject = parseCharacterProfiles({
-    character_id: 'char_a', character_name: '阿瑶', gender: 'female', age_stage: ['青年'],
+    character_id: 'char_a', character_name: 'Ayao', gender: 'female', age_stage: ['young'],
   })
   assert.equal(fromObject[0]!.character_id, 'char_a')
 
   const fromString = parseCharacterProfiles(JSON.stringify([
-    { character_name: '凌禄山', gender: '男性', age_stage: '中年', dialogue_count: 30 },
+    { character_name: 'Linglushan', gender: 'male', age_stage: 'middle_aged', dialogue_count: 30 },
   ]))
-  assert.equal(fromString[0]!.character_name, '凌禄山')
+  assert.equal(fromString[0]!.character_name, 'Linglushan')
 
   const fromWrapper = parseCharacterProfiles({
-    classified_characters: [{ character_name: '丫鬟' }],
+    classified_characters: [{ character_name: 'Maid' }],
   })
-  assert.equal(fromWrapper[0]!.character_name, '丫鬟')
+  assert.equal(fromWrapper[0]!.character_name, 'Maid')
 })
 
-test('parseCharacterProfiles 缺 character_name 报错；JSON 非法报错', () => {
-  assert.throws(() => parseCharacterProfiles([{ gender: '男' }]), (error: unknown) =>
+test('parseCharacterProfiles normalizes CJK labels and separators', () => {
+  const profiles = parseCharacterProfiles([{
+    character_name: '\u6155\u58f0',
+    gender: zh.maleLabel,
+    age_stage: zh.teen,
+    voice_traits: `${zh.low}${zh.separator}${zh.cold}`,
+  }])
+  assert.equal(profiles[0]!.character_id, 'char_u6155_u58f0')
+  assert.deepEqual(profiles[0]!.voice_traits, [zh.low, zh.cold])
+})
+
+test('parseCharacterProfiles errors on a missing character_name and on invalid JSON', () => {
+  assert.throws(() => parseCharacterProfiles([{ gender: 'male' }]), (error: unknown) =>
     error instanceof AudioGenError && error.code === 'cast-character-missing-name')
-  assert.throws(() => parseCharacterProfiles('角色简介：慕声，少年……'), (error: unknown) =>
+  assert.throws(() => parseCharacterProfiles('character notes: Musheng, teen ...'), (error: unknown) =>
     error instanceof AudioGenError && error.code === 'cast-characters-parse-failed')
 })
 
-test('sample_lines 接受字符串（按行）与对象数组（text/dialogue + emotion_hint）', () => {
+test('sample_lines accepts a string (per line) and an object array (text/dialogue + emotion_hint)', () => {
   const profiles = parseCharacterProfiles([{
-    character_name: '慕瑶',
-    sample_lines: ['第一句', '第二句'],
+    character_name: 'Muyao',
+    sample_lines: ['First line', 'Second line'],
   }, {
-    character_name: '佩云',
-    sample_lines: [{ dialogue: '对白', emotion_hint: '冷淡' }, { text: '第二句' }],
+    character_name: 'Peiyun',
+    sample_lines: [{ dialogue: 'Dialogue', emotion_hint: 'cold' }, { text: 'Second line' }],
   }])
   assert.equal(profiles[0]!.sample_lines!.length, 2)
-  assert.equal(profiles[0]!.sample_lines![0]!.text, '第一句')
-  assert.equal(profiles[1]!.sample_lines![0]!.text, '对白')
-  assert.equal(profiles[1]!.sample_lines![0]!.emotion_hint, '冷淡')
+  assert.equal(profiles[0]!.sample_lines![0]!.text, 'First line')
+  assert.equal(profiles[1]!.sample_lines![0]!.text, 'Dialogue')
+  assert.equal(profiles[1]!.sample_lines![0]!.emotion_hint, 'cold')
 })
 
 // ------------------------------------------------------------ mapping
 
-test('mapGender：中英文归一', () => {
-  assert.equal(mapGender('男性'), 'male')
-  assert.equal(mapGender('女'), 'female')
+test('mapGender normalizes English and CJK labels', () => {
+  assert.equal(mapGender(zh.maleLabel), 'male')
+  assert.equal(mapGender(zh.female), 'female')
   assert.equal(mapGender('female'), 'female')
   assert.equal(mapGender('MALE'), 'male')
-  assert.equal(mapGender('未知'), undefined)
+  assert.equal(mapGender(zh.unknown), undefined)
   assert.equal(mapGender(undefined), undefined)
 })
 
-test('mapAgeFilter：老/中年/少年/青年 归一到 ElevenLabs 年龄段', () => {
-  assert.deepEqual(mapAgeFilter(['老年']), ['old'])
-  assert.deepEqual(mapAgeFilter(['花甲老人']), ['old'])
-  assert.deepEqual(mapAgeFilter(['中年', '肥胖男子']), ['middle_aged'])
-  assert.deepEqual(mapAgeFilter(['少女']), ['young'])
-  assert.deepEqual(mapAgeFilter(['青年', '成年']), ['young'])
+test('mapAgeFilter normalizes old/middle-aged/teen/young into ElevenLabs age brackets', () => {
+  assert.deepEqual(mapAgeFilter([zh.old]), ['old'])
+  assert.deepEqual(mapAgeFilter([zh.elderly]), ['old'])
+  assert.deepEqual(mapAgeFilter([zh.middle, zh.chubbyMan]), ['middle_aged'])
+  assert.deepEqual(mapAgeFilter([zh.teenGirl]), ['young'])
+  assert.deepEqual(mapAgeFilter([zh.young, zh.grown]), ['young'])
   assert.deepEqual(mapAgeFilter([]), [])
 })
 
 // ------------------------------------------------------------ filter
 
-test('filterCandidatesWithFallback：性别/年龄/用途严格，accent 可放松', () => {
+test('filterCandidatesWithFallback: gender/age/use_case strict, accent relaxable', () => {
   const strict = filterCandidatesWithFallback(pool, {
     gender: 'male', ages: ['young'], use_case: 'characters_animation', accent: 'british',
   })
@@ -163,14 +195,14 @@ test('filterCandidatesWithFallback：性别/年龄/用途严格，accent 可放�
   assert.equal(strict.candidates[0]!.voice_id, 'v_low_male')
   assert.equal(strict.relaxedAccent, false)
 
-  // 严格 accent（american）无候选 → 自动放松（仍保留性别/年龄/用途；owned 缺 use_case 被排除）
+  // Strict accent (american) has no candidates → relax automatically (gender/age/use_case kept; owned has no use_case and is excluded)
   const relaxed = filterCandidatesWithFallback(pool, {
     gender: 'female', ages: ['young'], use_case: 'characters_animation', accent: 'american',
   })
   assert.equal(relaxed.relaxedAccent, true)
   assert.deepEqual(relaxed.candidates.map(voice => voice.voice_id).sort(), ['v_bright_female', 'v_british_female2'])
 
-  // 无匹配 → 空 + 说明
+  // No match → empty + explanation
   const empty = filterCandidatesWithFallback(pool, {
     gender: 'male', ages: ['old'], use_case: 'characters_animation', accent: 'british',
   })
@@ -178,26 +210,26 @@ test('filterCandidatesWithFallback：性别/年龄/用途严格，accent 可放�
   assert.ok(empty.notes.includes('empty'))
 })
 
-test('filterCandidatesWithFallback：use_case 为硬过滤，缺失元数据被排除', () => {
+test('filterCandidatesWithFallback: use_case is a hard filter; missing metadata is excluded', () => {
   const result = filterCandidatesWithFallback(pool, {
     gender: 'female', ages: ['young'], use_case: 'narration', accent: 'british',
   })
   assert.equal(result.candidates.length, 0)
-  // 不设 use_case 时：female+young 全部保留（含 owned）
+  // Without use_case: every female+young voice is kept (owned included)
   const noUseCase = filterCandidatesWithFallback(pool, { gender: 'female', ages: ['young'] })
   assert.equal(noUseCase.candidates.length, 3)
 })
 
 // ------------------------------------------------------------ prepare (mock fetch)
 
-test('prepareVoiceCast：ElevenLabs 每角色硬过滤 + mapped_filters', async () => {
+test('prepareVoiceCast: per-character hard filtering + mapped_filters for ElevenLabs', async () => {
   installFetch([
     { url: '/voices', body: { voices: [] } },
     { url: '/shared-voices', body: { voices: pool, has_more: false } },
   ])
   const profiles = parseCharacterProfiles([
-    { character_id: 'char_musheng', character_name: '慕声', gender: '男性', age_stage: '少年', dialogue_count: 300 },
-    { character_id: 'char_muyao', character_name: '慕瑶', gender: '女性', age_stage: '青年', dialogue_count: 120 },
+    { character_id: 'char_musheng', character_name: 'Musheng', gender: 'male', age_stage: 'teen', dialogue_count: 300 },
+    { character_id: 'char_muyao', character_name: 'Muyao', gender: 'female', age_stage: 'young', dialogue_count: 120 },
   ])
   const result = await prepareVoiceCast(elevenChannel, profiles, {
     language: 'en', use_case: 'characters_animation', accent: 'british',
@@ -212,20 +244,20 @@ test('prepareVoiceCast：ElevenLabs 每角色硬过滤 + mapped_filters', async 
   const muyao = result.characters.find(view => view.character.character_id === 'char_muyao')!
   assert.equal(muyao.mapped_filters.gender, 'female')
   assert.equal(muyao.character.importance_tier, 'major')
-  // 严格候选 = female+young+british+animation → 不含美音/中年/男性；owned 无 use_case 被过滤
+  // Strict candidates = female+young+british+animation → no American/middle-aged/male; owned without use_case is filtered out
   assert.deepEqual(muyao.candidate_voices.map(voice => voice.voice_id).sort(), ['v_bright_female', 'v_british_female2'])
   assert.ok(!muyao.candidate_voices.some(voice => voice.voice_id === 'v_american_female'))
 })
 
-test('prepareVoiceCast：MiniMax 无性别/年龄元数据时按语言+描述候选（note 说明）', async () => {
+test('prepareVoiceCast: MiniMax without gender/age metadata falls back to language+description candidates (note explains)', async () => {
   installFetch([
     {
       url: '/v1/get_voice', method: 'POST',
       body: {
         system_voice: [
-          { voice_id: 'Chinese (Mandarin)_Mature_Woman', voice_name: '傲娇御姐', description: ['妩媚成熟青年御姐'] },
-          { voice_id: 'Chinese (Mandarin)_Gentleman', voice_name: '温润男声', description: ['温润磁性青年男性'] },
-          { voice_id: 'Japanese_CalmLady', voice_name: '日语女声' },
+          { voice_id: 'Chinese (Mandarin)_Mature_Woman', voice_name: 'Proud Lady', description: ['charming mature young woman'] },
+          { voice_id: 'Chinese (Mandarin)_Gentleman', voice_name: 'Gentle Guy', description: ['warm magnetic young man'] },
+          { voice_id: 'Japanese_CalmLady', voice_name: 'Japanese Female' },
         ],
         voice_cloning: [],
         base_resp: { status_code: 0 },
@@ -233,14 +265,14 @@ test('prepareVoiceCast：MiniMax 无性别/年龄元数据时按语言+描述候
     },
   ])
   const profiles = parseCharacterProfiles([
-    { character_id: 'char_muyao', character_name: '慕瑶', gender: '女性', age_stage: '青年', language: 'zh' },
+    { character_id: 'char_muyao', character_name: 'Muyao', gender: 'female', age_stage: 'young', language: 'zh' },
   ])
   const result = await prepareVoiceCast(minimaxChannel, profiles, { language: 'zh' })
   assert.equal(result.vendor, 'minimax')
   const view = result.characters[0]!
   assert.equal(view.candidate_count, 2)
   assert.ok(view.candidate_voices.every(voice => voice.language === 'Chinese (Mandarin)'))
-  assert.ok(view.mapped_filters.notes.includes('青年'))
+  assert.ok(view.mapped_filters.notes.includes('young'))
   assert.ok(view.mapped_filters.notes.includes('MiniMax'))
 })
 
@@ -262,23 +294,23 @@ async function withTempDshHome(run: () => Promise<void>): Promise<void> {
   }
 }
 
-test('saveVoiceCast：成员校验 + 备份补齐 + lead 复用警告 + 落盘', async () => {
+test('saveVoiceCast: membership validation + backup filling + lead reuse warning + persistence', async () => {
   installFetch([
     { url: '/voices', body: { voices: [] } },
     { url: '/shared-voices', body: { voices: pool, has_more: false } },
   ])
   await withTempDshHome(async () => {
     const profiles = parseCharacterProfiles([
-      { character_id: 'char_a', character_name: '男主', gender: '男性', age_stage: '少年', dialogue_count: 300 },
-      { character_id: 'char_b', character_name: '女主', gender: '女性', age_stage: '青年', dialogue_count: 120 },
-      // 故意给男主2 选同一个主音色 → 触发 lead 复用警告
-      { character_id: 'char_c', character_name: '男二', gender: '男性', age_stage: '少年', dialogue_count: 250 },
+      { character_id: 'char_a', character_name: 'Male Lead', gender: 'male', age_stage: 'teen', dialogue_count: 300 },
+      { character_id: 'char_b', character_name: 'Female Lead', gender: 'female', age_stage: 'young', dialogue_count: 120 },
+      // Deliberately give the second male lead the same primary voice → triggers the lead reuse warning
+      { character_id: 'char_c', character_name: 'Second Male Lead', gender: 'male', age_stage: 'teen', dialogue_count: 250 },
     ])
     const selections: CastSelectionInput[] = [
       { character_id: 'char_a', voice_id: 'v_low_male', backup_voice_ids: ['v_bright_female'] },
-      // 编造的 voice_id → 工具兜底第一个候选，并自动补齐备份
-      { character_id: 'char_b', voice_id: 'hallucinated_id', reason: '清亮甜美的少女音' },
-      { character_id: 'char_c', voice_id: 'v_low_male', reason: '另一个男性角色' },
+      // Invented voice_id → the tool falls back to the first candidate and auto-fills backups
+      { character_id: 'char_b', voice_id: 'hallucinated_id', reason: 'clear sweet young female voice' },
+      { character_id: 'char_c', voice_id: 'v_low_male', reason: 'another male character' },
     ]
     const saved = await saveVoiceCast(elevenChannel, profiles, selections, {
       language: 'en', use_case: 'characters_animation', accent: 'british',
@@ -287,7 +319,7 @@ test('saveVoiceCast：成员校验 + 备份补齐 + lead 复用警告 + 落盘',
     const a = saved.entries.find(entry => entry.character_id === 'char_a')!
     assert.equal(a.voice_id, 'v_low_male')
     assert.equal(a.selection_status, 'ok')
-    // 候选仅 1 条（v_low_male）：不合法备份被丢弃且无需补齐
+    // Only 1 candidate (v_low_male): the invalid backup is dropped and nothing needs filling
     assert.deepEqual(a.backup_voice_ids, [])
     assert.equal(a.importance_tier, 'lead')
 
@@ -302,13 +334,13 @@ test('saveVoiceCast：成员校验 + 备份补齐 + lead 复用警告 + 落盘',
     const c = saved.entries.find(entry => entry.character_id === 'char_c')!
     assert.equal(c.voice_id, 'v_low_male')
 
-    // char_a / char_c 同为 lead 且主音色相同 → 复用警告
+    // char_a / char_c are both lead with the same primary voice → reuse warning
     const reuseIssues = saved.issues.filter(issue => issue.issue === 'primary_voice_reused')
     assert.equal(reuseIssues.length, 2)
     assert.deepEqual(reuseIssues.map(issue => issue.character_id).sort(), ['char_a', 'char_c'])
     assert.ok(reuseIssues[0]!.detail.includes('v_low_male'))
 
-    // 落盘可读回
+    // Persisted records can be read back
     const stored = await readStoredCastSelections('eleven-1')
     assert.equal(stored['char_a']!.voice_id, 'v_low_male')
     assert.equal(stored['char_b']!.selection_status, 'tool_fallback')
@@ -316,13 +348,13 @@ test('saveVoiceCast：成员校验 + 备份补齐 + lead 复用警告 + 落盘',
   })
 })
 
-test('writeCastSelections：同角色覆盖，多渠道隔离', async () => {
+test('writeCastSelections: same character overwrites, channels are isolated', async () => {
   await withTempDshHome(async () => {
     const record = {
       character_id: 'char_a',
-      character_name: '男主',
+      character_name: 'Male Lead',
       voice_id: 'v_low_male',
-      voice_name: '深沉男声',
+      voice_name: 'Low Male',
       backup_voice_ids: [] as string[],
       reason: '',
       dialogue_count: 300,
@@ -340,12 +372,12 @@ test('writeCastSelections：同角色覆盖，多渠道隔离', async () => {
   })
 })
 
-test('parseCharacterProfiles：importance_tier 显式优先于 dialogue_count', () => {
+test('parseCharacterProfiles: explicit importance_tier wins over dialogue_count', () => {
   const profiles = parseCharacterProfiles([
-    { character_id: 'char_x', character_name: '旁白', dialogue_count: 10, importance_tier: 'supporting' },
+    { character_id: 'char_x', character_name: 'Narrator', dialogue_count: 10, importance_tier: 'supporting' },
   ])
-  const byDialogue = parseCharacterProfiles([{ character_id: 'char_y', character_name: '主角', dialogue_count: 250 }])
+  const byDialogue = parseCharacterProfiles([{ character_id: 'char_y', character_name: 'Protagonist', dialogue_count: 250 }])
   assert.equal(profiles[0]!.importance_tier, 'supporting')
-  // 推导规则由 prepare/validate 内部应用：这里验证输入保留
+  // The derivation rule is applied inside prepare/validate; here we only verify the input is preserved
   assert.equal(byDialogue[0]!.dialogue_count, 250)
 })

@@ -1,6 +1,6 @@
 /**
  * Studio view: the generation form (left), result cards (center) and the
- * compact generation history (right). Owns the «加入资源库» interactions —
+ * compact generation history (right). Owns the "Add to library" interactions —
  * a pre-generation checkbox, a per-card save dialog, and a history star —
  * plus a model-comparison mode that runs the same prompt across several
  * models and shows one result group per model.
@@ -24,10 +24,11 @@ import { CheckIcon, DownloadIcon, StarIcon } from './icons.tsx'
 import css from './audio-panel.module.css'
 
 /**
- * 模型是否适用于当前模式。
- * - stable-audio-*（Stable Audio 系列）：官方 text-to-audio 协议对音乐与音效是同一接口，
- *   因此同时适用于「音乐生成」与「音效生成」；官方不支持 TTS（语音合成），故不出现在 TTS。
- * - 其余模型：按设置中的分类（category）匹配，auto（未分类）适用于全部模式。
+ * whether the model applies to the current mode.
+ * - stable-audio-* (Stable Audio family): the official text-to-audio protocol uses the same endpoint for music and
+ *   sound effects, so these models apply to both "music generation" and "sound-effect generation"; the official API
+ *   does not support TTS (speech synthesis), so they never appear under TTS.
+ * - Other models: matched by the category configured in settings; auto (uncategorized) applies to every mode.
  */
 function modelSuitableForMode(entry: ModelOption, mode: AudioMode): boolean {
   if (mode === 'voice_design') return false
@@ -53,7 +54,7 @@ interface CompareResult {
   error?: string
 }
 
-/** 一个生成任务（单模型或模型对比）：提交即建任务，非阻塞；可取消、可并行。 */
+/** A generation task (single model or model comparison): created on submit, non-blocking; cancellable and parallel. */
 interface StudioTask {
   id: string
   mode: AudioMode
@@ -68,7 +69,7 @@ interface StudioTask {
   error?: string
 }
 
-/** 每模型覆盖值 → 请求字段的数值/类型转换（空值跳过）。 */
+/** Per-model override value → request field numeric/type conversion (empty values are skipped). */
 function overrideSpread(override: Record<string, string>): Partial<GenerateAudioRequest> {
   const out: Partial<GenerateAudioRequest> = {}
   const val = (override.format ?? '').trim()
@@ -102,10 +103,10 @@ function overrideSpread(override: Record<string, string>): Partial<GenerateAudio
   return out
 }
 
-/** 历史记录分组 tab（全部 + 按模式）。 */
+/** History grouping tab (All + per mode). */
 type HistoryTab = 'all' | AudioMode
 
-/** 生成模式 + 音色推荐（prompt → 音色，结果与记录在右侧）。 */
+/** Generation mode + voice recommendation (prompt → voices; results and records on the right). */
 type StudioMode = AudioMode | 'voice_recommend'
 
 function taskIdOf(entry: HistoryEntry): string {
@@ -117,11 +118,11 @@ function modeLabelOf(mode: StudioMode): string {
   if (mode === 'tts') return tt('mode.tts')
   if (mode === 'music') return tt('mode.music')
   if (mode === 'sfx') return tt('mode.sfx')
-  if (mode === 'voice_recommend') return '音色推荐'
+  if (mode === 'voice_recommend') return 'Voice recommendation'
   return tt('mode.voiceDesign')
 }
 
-/** 历史时间显示（YYYY-MM-DD HH:mm）。 */
+/** History time display (YYYY-MM-DD HH:mm). */
 function formatClock(timestamp: number): string {
   const date = new Date(timestamp)
   if (Number.isNaN(date.getTime())) return ''
@@ -166,7 +167,7 @@ function dataUrlOf(audio: GeneratedAudio): string {
   return `data:${audio.mime};base64,${audio.b64}`
 }
 
-/** 结果卡片音频源：优先同源 URL（历史恢复的音频只有 URL 没有 b64），无 URL 再回退 data URL。 */
+/** Result-card audio source: prefer the same-origin URL (restored history audio has only a URL, no b64); fall back to the data URL when there is none. */
 function srcOf(audio: GeneratedAudio): string {
   return audio.url !== '' ? audio.url : dataUrlOf(audio)
 }
@@ -210,7 +211,7 @@ function contextOfEntry(entry: HistoryEntry): SaveDialogContext {
   }
 }
 
-/** 历史条目 → 恢复参数：params 快照优先；旧记录无快照时回退到条目顶层字段。 */
+/** History entry → restore params: prefer the params snapshot; for old records without one, fall back to the entry top-level fields. */
 function paramsOfEntry(entry: HistoryEntry): Record<string, unknown> {
   return {
     ...(entry.prompt.trim() !== '' ? { prompt: entry.prompt.trim() } : {}),
@@ -251,7 +252,7 @@ export function StudioView(props: {
   })
 
   const [mode, setMode] = useState<StudioMode>('tts')
-  /** 每个模式独立的输入内容（TTS 文本 / 音乐·音效提示词 / 音色描述 / 音色需求），切模式互不干扰。 */
+  /** Input content kept per mode (TTS text / music-SFX prompt / voice description / voice requirement); switching modes does not disturb the others. */
   const [promptByMode, setPromptByMode] = useState<Record<StudioMode, string>>({ tts: '', music: '', sfx: '', voice_design: '', voice_recommend: '' })
   const prompt = promptByMode[mode] ?? ''
   const setPrompt = (next: string): void => {
@@ -265,11 +266,11 @@ export function StudioView(props: {
   const [duration, setDuration] = useState('')
   const [lyrics, setLyrics] = useState('')
   const [instrumental, setInstrumental] = useState(false)
-  // ElevenLabs 音效参数
+  // ElevenLabs SFX parameters
   const [loop, setLoop] = useState(false)
   const [promptInfluence, setPromptInfluence] = useState('')
   const [format, setFormat] = useState('mp3')
-  // MiniMax TTS 高级参数（其他厂商忽略）
+  // MiniMax TTS advanced parameters (ignored by other vendors)
   const [emotion, setEmotion] = useState('')
   const [vol, setVol] = useState('')
   const [pitch, setPitch] = useState('')
@@ -278,29 +279,29 @@ export function StudioView(props: {
   const [bitrate, setBitrate] = useState('')
   const [audioChannel, setAudioChannel] = useState('')
   const [subtitle, setSubtitle] = useState(false)
-  // 提示词增强
+  // Prompt enhance
   const [enhancing, setEnhancing] = useState(false)
   const [enhancePreview, setEnhancePreview] = useState<string | null>(null)
-  // 切换模式后增强预览属于旧模式，清除以免误用（prompt 本身按模式独立保留）。
+  // After a mode switch the enhance preview belongs to the old mode; clear it to avoid misuse (the prompt itself is kept per mode).
   useEffect(() => { setEnhancePreview(null) }, [mode])
-  // Stable Audio 参数（仅 Stability 渠道显示）
+  // Stable Audio parameters (shown only for Stability channels)
   const [seed, setSeed] = useState('')
   const [steps, setSteps] = useState('')
   const [cfgScale, setCfgScale] = useState('')
   const [error, setError] = useState<string | null>(null)
-  // 任务列表：提交即建任务，非阻塞；可同时存在多个进行中的任务。
+  // Task list: a task is created on submit and never blocks; several tasks may be in flight at once.
   const [tasks, setTasks] = useState<StudioTask[]>([])
   const tasksRef = useRef<StudioTask[]>([])
   useEffect(() => { tasksRef.current = tasks }, [tasks])
   const taskControllers = useRef(new Map<string, AbortController[]>())
-  // 资源库
+  // Library
   const [saveToLibrary, setSaveToLibrary] = useState(cfg?.autoSaveToLibrary === true)
   const [savedIds, setSavedIds] = useState<Set<string>>(new Set())
   const [saveDialog, setSaveDialog] = useState<SaveDialogState | null>(null)
-  // 历史记录分类 tab
+  // History grouping tab
   const [historyTab, setHistoryTab] = useState<HistoryTab>('all')
-  // 模型对比
-  /** 对比模式与对比模型选择按模式独立保存：恢复对比任务或切换模式时不会串到其他模块。 */
+  // Model comparison
+  /** Comparison mode and the selected comparison models are stored per mode, so restoring a comparison task or switching modes never leaks into another mode. */
   const [compareModeByMode, setCompareModeByMode] = useState<Record<StudioMode, boolean>>({ tts: false, music: false, sfx: false, voice_design: false, voice_recommend: false })
   const compareMode = compareModeByMode[mode] ?? false
   const setCompareMode = (next: boolean): void => {
@@ -317,10 +318,10 @@ export function StudioView(props: {
       return updated === previous ? current : { ...current, [target]: updated }
     })
   }
-  // 每模型参数覆盖（留空 = 自动沿用全局）
+  // Per-model parameter overrides (empty = automatically inherit the global value)
   const [overrides, setOverrides] = useState<Record<string, Record<string, string>>>({})
   const { entries, reload, clear } = useHistory()
-  // 音色设计模式的厂商/渠道选择（默认渠道）
+  // Vendor/channel selection for voice-design mode (default channel)
   const [designChannelId, setDesignChannelId] = useState('')
 
   const isMiniMaxChannel = useMemo(() => {
@@ -335,7 +336,7 @@ export function StudioView(props: {
     }
   }, [channels, modelOptions.defaultChannelId, designChannelId])
 
-  // ---- 音色推荐（左侧模式「音色推荐」：prompt → 候选音色，结果与记录在右侧） ----
+  // ---- Voice recommendation (left-side "Voice recommendation" mode: prompt → candidate voices; results and records on the right) ----
   const [recommendChannelId, setRecommendChannelId] = useState('')
   useEffect(() => {
     if (channels.length === 0) return
@@ -353,7 +354,7 @@ export function StudioView(props: {
     candidateCount: number
     voices: VoiceRecommendation[]
   } | null>(null)
-  /** 右侧推荐记录（与音色管理页、Agent action=recommend 共用同一宿主存储）。 */
+  /** Recommendation records on the right (shared host storage with the voice-management page and agent action=recommend). */
   const [recommendRecords, setRecommendRecords] = useState<VoiceRecommendRecord[]>([])
   const loadRecommendRecords = (): void => {
     void api.voiceRecommendHistory(30)
@@ -365,11 +366,11 @@ export function StudioView(props: {
   const recommendVoice = async (): Promise<void> => {
     const text = prompt.trim()
     if (text === '') {
-      setRecommendError('请先描述你想要的音色，例如「17岁清亮甜美的少女音，适合活泼女主角」。')
+      setRecommendError('Describe the voice you want first, e.g. "clear, sweet 17-year-old female voice for a lively heroine".')
       return
     }
     if (recommendChannelId === '') {
-      setRecommendError('请先选择渠道（需要在设置中添加且填写 API 地址与密钥）。')
+      setRecommendError('Select a channel first (add one in Settings and fill in the API URL and key).')
       return
     }
     setRecommending(true)
@@ -386,9 +387,9 @@ export function StudioView(props: {
           voices: response.recommendations ?? [],
         })
         void loadRecommendRecords()
-        props.showToast('推荐完成，已记录到右侧「推荐记录」')
+        props.showToast('Recommendation complete; recorded under "Recommendation records" on the right')
       } else {
-        setRecommendError(response.message ?? '音色推荐失败')
+        setRecommendError(response.message ?? 'Voice recommendation failed')
       }
     } catch (err) {
       setRecommendError(err instanceof Error ? err.message : String(err))
@@ -397,7 +398,7 @@ export function StudioView(props: {
     }
   }
 
-  /** 从推荐结果/记录复用音色：切回 TTS 并回填音色与模型。 */
+  /** Reuse a voice from a recommendation/record: switch back to TTS and fill in the voice and model. */
   const reuseRecommendVoice = (voiceId: string, channelId: string): void => {
     const channel = channels.find(item => item.id === channelId)
     const ttsModel = channel?.models.find(candidate => candidate.category === 'tts' || /tts|speech|voice|t2a/i.test(candidate.alias))
@@ -418,7 +419,7 @@ export function StudioView(props: {
       .map(entry => entry.alias)
   }, [modelOptions.models, mode])
 
-  // 当前模型所属渠道 preset（单模型模式）；对比模式为所选模型渠道集合。
+  // The channel preset of the current model (single-model mode); in comparison mode it is the set of channels of the selected models.
   const currentPreset = useMemo(() => {
     if (mode === 'voice_design') return channels.find(candidate => candidate.id === designChannelId)?.preset ?? ''
     if (mode === 'voice_recommend') return channels.find(candidate => candidate.id === recommendChannelId)?.preset ?? ''
@@ -440,10 +441,10 @@ export function StudioView(props: {
     return [currentPreset].filter(value => value !== '')
   }, [mode, compareMode, compareModels, modelOptions.models, currentPreset])
 
-  // 按（模式 × 渠道集合）计算全局字段：对比模式只留共有字段，独有字段在覆盖矩阵中。
+  // Compute the global fields by (mode × channel set): comparison mode keeps only shared fields; unique ones live in the override matrix.
   const globalSpecs = useMemo(() => globalFieldSpecs(mode, fieldPresets), [mode, fieldPresets])
 
-  // ElevenLabs 音效：格式为 pcm/ulaw/alaw 时无码率、ulaw/alaw 仅 8000Hz——按所选格式隐藏不适用的参数，避免组合出非法 output_format。
+  // ElevenLabs SFX: pcm/ulaw/alaw carry no bitrate and ulaw/alaw only support 8000Hz — hide inapplicable parameters per selected format so no illegal output_format is combined.
   const effectiveSpecs = useMemo(() => {
     if (mode !== 'sfx') return globalSpecs
     const elevenOnly = fieldPresets.length > 0 && fieldPresets.every(preset => preset.toLowerCase() === 'elevenlabs')
@@ -454,7 +455,7 @@ export function StudioView(props: {
     return globalSpecs
   }, [mode, fieldPresets, format, globalSpecs])
 
-  // 模型下拉按渠道分组。
+  // The model dropdown is grouped by channel.
   const groupedModels = useMemo(() => {
     const groups: Array<{ channelId: string; channelName: string; models: Array<{ alias: string }> }> = []
     for (const entry of modelOptions.models) {
@@ -474,12 +475,12 @@ export function StudioView(props: {
     }
   }, [visibleModels, model])
 
-  // 切模式时清空对比结果（参数含义变了）
+  // Clear comparison results on mode switch (the parameters mean something else now)
   useEffect(() => {
     setCompareModels(current => current.filter(item => visibleModels.includes(item)))
   }, [mode, visibleModels])
 
-  // 进入对比模式时确保至少选中 2 个有效模型
+  // When entering comparison mode, make sure at least 2 valid models are selected
   useEffect(() => {
     if (!compareMode) return
     setCompareModels(current => {
@@ -490,7 +491,7 @@ export function StudioView(props: {
     })
   }, [compareMode, visibleModels])
 
-  // 资源库「用此音色」回填
+  // "Use this voice" backfill from the library
   useEffect(() => {
     if (reuse === undefined || reuse === null) return
     setMode(reuse.mode)
@@ -498,7 +499,7 @@ export function StudioView(props: {
     if (reuse.model !== undefined && reuse.model !== '') setModel(reuse.model)
   }, [reuse?.nonce])
 
-  /** 音色推荐模式不参与生成：生成请求一律收敛为音频模式（运行时不会触发）。 */
+  /** Voice-recommendation mode never generates: generation requests are always narrowed to an audio mode (never triggered at runtime). */
   const genMode: AudioMode = mode === 'voice_recommend' ? 'tts' : mode
 
   /** Build the shared generation request for one model. */
@@ -534,10 +535,10 @@ export function StudioView(props: {
     const generated = response.outputs ?? []
     if ((response.resources?.length ?? 0) > 0 && saveToLibrary) {
       setSavedIds(current => new Set([...current, ...generated.map(item => item.id)]))
-      props.showToast('已保存到资源库')
+      props.showToast('Saved to the library')
       props.onLibraryChanged()
     }
-    // 引擎兜底提示（如未提供歌词时自动按纯音乐生成），最后展示避免被覆盖。
+    // Engine fallback note (e.g. automatically generated as instrumental when no lyrics were provided); shown last so it is not overwritten.
     if (response.note !== undefined && response.note.trim() !== '') props.showToast(response.note)
     reload()
     return generated
@@ -547,7 +548,7 @@ export function StudioView(props: {
     setTasks(current => current.map(task => task.id === taskId ? fn(task) : task))
   }
 
-  /** 提交即建任务：非阻塞，可继续发起其他生成；并发由宿主「最大并发生成数」闸门控制。 */
+  /** Submit creates a task: non-blocking, more generations can be started; concurrency is controlled by the host max-concurrent-generations gate. */
   const submit = (): void => {
     if (prompt.trim() === '') {
       setError(tt('prompt.required'))
@@ -556,18 +557,18 @@ export function StudioView(props: {
     const isCompare = compareMode && needModel
     const models = isCompare ? (compareModels.length >= 2 ? compareModels : visibleModels.slice(0, 2)) : []
     if (isCompare && models.length < 2) {
-      setError('请至少选择 2 个模型进行对比')
+      setError('Select at least 2 models to compare')
       return
     }
     const singleModel = isCompare ? '' : (model || visibleModels[0] || '')
     if (!isCompare && singleModel === '') {
-      setError('当前模式暂无可用模型')
+      setError('No models available for the current mode')
       return
     }
     setError(null)
     const taskId = `t-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`
     const planModels = isCompare ? models : [singleModel]
-    // 参数快照：任务启动后表单再变化不影响本次生成；每模型再叠加各自覆盖。
+    // Parameter snapshot: later form changes do not affect this run; each model then layers its own overrides on top.
     const plan = planModels.map(modelName => ({
       model: modelName,
       request: { ...requestOf(modelName), taskId, ...overrideSpread(overrides[modelName] ?? {}) },
@@ -577,7 +578,7 @@ export function StudioView(props: {
       mode: genMode,
       prompt: prompt.trim(),
       kind: isCompare ? 'compare' : 'single',
-      label: isCompare ? `对比 ${models.join(' / ')}` : singleModel,
+      label: isCompare ? `Compare ${models.join(' / ')}` : singleModel,
       status: 'running',
       progress: { done: 0, total: plan.length, current: '' },
       startedAt: Date.now(),
@@ -587,7 +588,7 @@ export function StudioView(props: {
     void runTask(taskId, plan)
   }
 
-  /** 执行一个任务：并行发起（宿主闸门限流），进度回写；支持取消。 */
+  /** Run one task: launch in parallel (throttled by the host gate), write progress back; cancellable. */
   const runTask = async (taskId: string, plan: Array<{ model: string; request: GenerateAudioRequest }>): Promise<void> => {
     const controllers: AbortController[] = []
     taskControllers.current.set(taskId, controllers)
@@ -607,7 +608,7 @@ export function StudioView(props: {
       }))
       try {
         const response = await api.generate(step.request, controller.signal)
-        if (!response.ok) throw new Error(response.message ?? '生成失败')
+        if (!response.ok) throw new Error(response.message ?? 'Generation failed')
         const generated = applyResponse(response)
         patchTask(taskId, task => ({
           ...task,
@@ -644,12 +645,12 @@ export function StudioView(props: {
         ...task,
         status: 'failed',
         finishedAt: Date.now(),
-        error: failed > 0 ? task.groups.filter(group => group.state === 'error').map(group => `「${group.model}」${group.error ?? ''}`).join('；') : '生成失败',
+        error: failed > 0 ? task.groups.filter(group => group.state === 'error').map(group => `"${group.model}": ${group.error ?? ''}`).join('; ') : 'Generation failed',
       }
     }))
   }
 
-  /** 取消任务：本地中止在途 fetch + 宿主中断上游请求，剩余模型跳过。 */
+  /** Cancel a task: abort the in-flight local fetch plus the host upstream request; the remaining models are skipped. */
   const cancelTask = (taskId: string): void => {
     for (const controller of taskControllers.current.get(taskId) ?? []) controller.abort()
     void api.cancelTask(taskId)
@@ -668,9 +669,9 @@ export function StudioView(props: {
     setTasks(current => current.filter(task => task.id !== taskId))
   }
 
-  /** 从历史参数回填表单（参考 AI 生图「恢复」）：配置 + prompt 一键复用。
-   *  compareModelsRestore：对比任务恢复为对比模式；overridesRestore 由各模型 params 差异重建；
-   *  restoredGroups：把历史音频以「已完成任务」形式放回结果列，可直接试听/下载而无需重新生成。 */
+  /** Backfill the form from history params (like the "restore" action in AI image generation): reuse config + prompt in one click.
+   *  compareModelsRestore: a comparison task restores into comparison mode; overridesRestore is rebuilt from each model params diff;
+   *  restoredGroups: put the history audio back into the results column as "completed tasks", ready to play/download without regenerating. */
   const restoreFromParams = (params: Record<string, unknown>, modeValue: AudioMode, singleModel: string, compareModelsRestore?: string[], overridesRestore?: Record<string, Record<string, string>>, restoredGroups?: Array<{ model: string; audio: GeneratedAudio[] }>): void => {
     const str = (key: string): string | undefined => {
       const v = params[key]
@@ -689,12 +690,12 @@ export function StudioView(props: {
     setMode(modeValue)
     const promptValue = str('prompt')
     if (promptValue !== undefined) {
-      // 直接写入被恢复模式自己的槽位（此刻闭包 mode 仍是旧值）。
+      // Write directly into the restored mode own slot (the closure mode is still the old value at this point).
       setPromptByMode(current => (current[modeValue] === promptValue ? current : { ...current, [modeValue]: promptValue }))
     }
     const modelValue = str('model') ?? singleModel
     if (modelValue !== '') setModel(modelValue)
-    // 直接写入被恢复模式自己的槽位（此闭包里 mode 仍是旧值）。
+    // Write directly into the restored mode own slot (the closure mode is still the old value here).
     if (compareModelsRestore !== undefined && compareModelsRestore.length > 0) {
       setCompareModeByMode(current => ({ ...current, [modeValue]: true }))
       setCompareModelsByMode(current => ({ ...current, [modeValue]: compareModelsRestore }))
@@ -745,9 +746,9 @@ export function StudioView(props: {
     else if (modeValue === 'voice_design') setPreviewText('')
     const channelIdValue = str('channelId')
     if (channelIdValue !== undefined && modeValue === 'voice_design') setDesignChannelId(channelIdValue)
-    // 恢复对比任务时重建每模型参数覆盖（各模型 params 与第一项的差异）；单条恢复清空覆盖。
+    // Restoring a comparison task rebuilds the per-model overrides (each model params diffed against the first entry); a single-entry restore clears the overrides.
     setOverrides(overridesRestore ?? {})
-    // 把历史音频以「已完成任务」放回结果列（不重新生成，直接用同源 URL 试听/下载）。
+    // Put the history audio back into the results column as "completed tasks" (no regeneration; play/download straight from the same-origin URL).
     if (restoredGroups !== undefined && restoredGroups.length > 0) {
       const now = Date.now()
       const total = restoredGroups.reduce((sum, group) => sum + group.audio.length, 0)
@@ -756,7 +757,7 @@ export function StudioView(props: {
         mode: modeValue,
         kind: restoredGroups.length > 1 ? 'compare' : 'single',
         prompt: promptValue ?? '',
-        label: restoredGroups.length > 1 ? `对比 ${restoredGroups.map(group => group.model).join(' / ')}` : restoredGroups[0]!.model,
+        label: restoredGroups.length > 1 ? `Compare ${restoredGroups.map(group => group.model).join(' / ')}` : restoredGroups[0]!.model,
         status: 'done',
         progress: { done: total, total, current: '' },
         startedAt: now,
@@ -765,10 +766,10 @@ export function StudioView(props: {
       }
       setTasks(current => [restoredTask, ...current])
     }
-    props.showToast(restoredGroups !== undefined && restoredGroups.length > 0 ? '已恢复配置与音频（历史结果已放回中间栏）' : '已恢复该次生成的配置，可直接再次生成')
+    props.showToast(restoredGroups !== undefined && restoredGroups.length > 0 ? 'Config and audio restored (history results are back in the middle column)' : 'The generation config was restored; you can generate again right away')
   }
 
-  /** 历史音频引用 → 结果列卡片可用的音频对象（复用同源 URL，不重新生成）。 */
+  /** History audio reference → audio object usable by result cards (reuses the same-origin URL, no regeneration). */
   const historyAudioToGenerated = (entryId: string, refs: HistoryAudioRef[]): GeneratedAudio[] =>
     refs.map((ref, index) => ({
       id: `${entryId}-${index}`,
@@ -780,7 +781,7 @@ export function StudioView(props: {
       ...(ref.voiceId === undefined ? {} : { voiceId: ref.voiceId }),
     }))
 
-  /** 由对比历史条目重建每模型参数覆盖：以第一项为全局基准，其余条目与基准不同的字段即覆盖。 */
+  /** Rebuild per-model overrides from comparison history entries: the first entry is the global baseline; fields where other entries differ become overrides. */
   const overridesOfCompare = (models: Array<{ model: string; entry: HistoryEntry }>): Record<string, Record<string, string>> => {
     const base = (models[0]?.entry.params ?? {}) as Record<string, unknown>
     const out: Record<string, Record<string, string>> = {}
@@ -798,10 +799,10 @@ export function StudioView(props: {
     return out
   }
 
-  /** 调用宿主增强（Agent 默认模型），结果先预览再应用。 */
+  /** Call host enhancement (agent default model); preview the result before applying it. */
   const runEnhance = async (): Promise<void> => {
     if (prompt.trim() === '') {
-      setError('请先输入文本/提示词，再点击增强')
+      setError('Enter text/prompt first, then click Enhance')
       return
     }
     setEnhancing(true)
@@ -809,7 +810,7 @@ export function StudioView(props: {
     try {
       const result = await api.enhancePrompt(prompt.trim(), mode)
       if (result.ok !== true || result.enhanced === undefined || result.enhanced.trim() === '') {
-        setError(result.message ?? '增强失败，请稍后重试')
+        setError(result.message ?? 'Enhancement failed; retry later')
         return
       }
       setEnhancePreview(result.enhanced.trim())
@@ -820,7 +821,7 @@ export function StudioView(props: {
     }
   }
 
-  /** 删除历史记录（对比任务卡删除该任务的全部模型条目）。 */
+  /** Delete history records (a comparison task card deletes every model entry of that task). */
   const deleteHistoryEntries = async (ids: string[]): Promise<void> => {
     try {
       for (const id of ids) await api.removeHistory(id)
@@ -834,7 +835,7 @@ export function StudioView(props: {
     setSaveDialog({ files, context })
   }
 
-  /** 按字段规格渲染一个表单控件（渠道/模式感知：字段集由 globalSpecs 决定）。 */
+  /** Render one form control from the field spec (channel/mode aware: the field set comes from globalSpecs). */
   const renderField = (spec: FieldSpec): React.JSX.Element => {
     const common = { className: css.input, disabled: false }
     switch (spec.key) {
@@ -842,7 +843,7 @@ export function StudioView(props: {
         return (
           <label className={css.label} key={spec.key} title={spec.hint}>
             <span>{spec.label}</span>
-            <input className={css.input} value={voice} onChange={event => setVoice(event.target.value)} placeholder={currentPreset === 'minimax' ? 'male-qn-qingse / female-shaonv' : 'alloy / 自定义音色'} />
+            <input className={css.input} value={voice} onChange={event => setVoice(event.target.value)} placeholder={currentPreset === 'minimax' ? 'male-qn-qingse / female-shaonv' : 'alloy / custom voice'} />
           </label>
         )
       case 'speed':
@@ -877,7 +878,7 @@ export function StudioView(props: {
               disabled={instrumental}
               value={lyrics}
               onChange={event => setLyrics(event.target.value)}
-              placeholder={instrumental ? '纯音乐模式无需填写歌词' : '第一段歌词…\n\n第二段歌词…'}
+              placeholder={instrumental ? 'No lyrics needed in instrumental mode' : 'First stanza…\n\nSecond stanza…'}
             />
           </label>
         )
@@ -888,11 +889,11 @@ export function StudioView(props: {
             <div className={css.radioGroup}>
               <label className={css.radioOption} data-active={instrumental ? 'true' : 'false'}>
                 <input type="radio" name="instrumental" checked={instrumental} onChange={() => setInstrumental(true)} />
-                <span>是</span>
+                <span>Yes</span>
               </label>
               <label className={css.radioOption} data-active={instrumental ? 'false' : 'true'}>
                 <input type="radio" name="instrumental" checked={!instrumental} onChange={() => setInstrumental(false)} />
-                <span>否</span>
+                <span>No</span>
               </label>
             </div>
           </div>
@@ -902,7 +903,7 @@ export function StudioView(props: {
           <label className={css.label} key={spec.key} title={spec.hint}>
             <span>{spec.label}</span>
             <select className={css.input} value={sampleRate} onChange={event => setSampleRate(event.target.value)}>
-              <option value="">{spec.placeholder ?? '默认'}</option>
+              <option value="">{spec.placeholder ?? 'Default'}</option>
               {(spec.options ?? []).map(option => <option key={option} value={option}>{option}</option>)}
             </select>
           </label>
@@ -912,7 +913,7 @@ export function StudioView(props: {
           <label className={css.label} key={spec.key} title={spec.hint}>
             <span>{spec.label}</span>
             <select className={css.input} value={bitrate} onChange={event => setBitrate(event.target.value)}>
-              <option value="">{spec.placeholder ?? '默认'}</option>
+              <option value="">{spec.placeholder ?? 'Default'}</option>
               {(spec.options ?? []).map(option => <option key={option} value={option}>{option}</option>)}
             </select>
           </label>
@@ -922,7 +923,7 @@ export function StudioView(props: {
           <label className={css.label} key={spec.key} title={spec.hint}>
             <span>{spec.label}</span>
             <select className={css.input} value={audioChannel} onChange={event => setAudioChannel(event.target.value)}>
-              <option value="">默认(1)</option>
+              <option value="">Default (1)</option>
               <option value="1">1</option>
               <option value="2">2</option>
             </select>
@@ -970,11 +971,11 @@ export function StudioView(props: {
             <div className={css.radioGroup}>
               <label className={css.radioOption} data-active={loop ? 'true' : 'false'}>
                 <input type="radio" name="loop" checked={loop} onChange={() => setLoop(true)} />
-                <span>是</span>
+                <span>Yes</span>
               </label>
               <label className={css.radioOption} data-active={loop ? 'false' : 'true'}>
                 <input type="radio" name="loop" checked={!loop} onChange={() => setLoop(false)} />
-                <span>否</span>
+                <span>No</span>
               </label>
             </div>
           </div>
@@ -991,7 +992,7 @@ export function StudioView(props: {
       case 'cfgScale': {
         const value = spec.key === 'seed' ? seed : spec.key === 'steps' ? steps : cfgScale
         const setter = spec.key === 'seed' ? setSeed : spec.key === 'steps' ? setSteps : setCfgScale
-        // 覆盖矩阵中的数字输入用统一 state（cfgScale 入参键 cfg_scale）。
+        // Numeric inputs in the override matrix share one state (the cfgScale arg key is cfg_scale).
         return (
           <label className={css.label} key={spec.key} title={spec.hint}>
             <span>{spec.label}</span>
@@ -1009,7 +1010,7 @@ export function StudioView(props: {
       setSavedIds(current => new Set([...current, ...saveDialog.files.map(file => file.id)]))
     }
     setSaveDialog(null)
-    props.showToast(`已保存「${entry.name}」`)
+    props.showToast(`Saved "${entry.name}"`)
     props.onLibraryChanged()
   }
 
@@ -1019,20 +1020,20 @@ export function StudioView(props: {
     return (
       <div className={css.audioCard} key={`${label}-${audio.id}`} data-saved={saved ? 'true' : 'false'}>
         <div className={css.audioCardHead}>
-          {audio.voiceId !== undefined ? <span className={css.voiceIdChip} title="新音色 ID">新音色 {audio.voiceId}</span> : null}
+          {audio.voiceId !== undefined ? <span className={css.voiceIdChip} title="New voice ID">New voice {audio.voiceId}</span> : null}
           {saved ? (
-            <span className={css.savedChip}><CheckIcon /> 已入库</span>
+            <span className={css.savedChip}><CheckIcon /> In library</span>
           ) : null}
           <span className={css.audioCardIndex}>#{index + 1}</span>
         </div>
         <AudioPlayer src={srcOf(audio)} itemKey={`${label}-${audio.id}`} />
         <div className={css.audioCardActions}>
           <a className={css.ghostButton} href={srcOf(audio)} download={`generated-${index + 1}.${audio.mime.split('/')[1]?.replace('mpeg', 'mp3') ?? 'mp3'}`}>
-            <DownloadIcon /> 下载
+            <DownloadIcon /> Download
           </a>
           {saved ? (
-            <button type="button" className={css.ghostButton} onClick={() => props.showToast('该音频已加入资源库')}>
-              <CheckIcon /> 已入库
+            <button type="button" className={css.ghostButton} onClick={() => props.showToast('This audio is already in the library')}>
+              <CheckIcon /> In library
             </button>
           ) : (
             <button
@@ -1048,7 +1049,7 @@ export function StudioView(props: {
                 params: requestOf(contextModel) as unknown as Record<string, unknown>,
               })}
             >
-              <StarIcon /> 加入资源库
+              <StarIcon /> Add to library
             </button>
           )}
         </div>
@@ -1063,7 +1064,7 @@ export function StudioView(props: {
     return tt('mode.voiceDesign')
   }, [mode])
 
-  /** 历史记录：按 taskId 聚合出「单条 / 对比任务卡」两种条目。 */
+  /** History: aggregate by taskId into two entry kinds, "single entry / comparison task card". */
   const historyItems = useMemo((): Array<{
     key: string
     kind: 'single' | 'compare'
@@ -1117,7 +1118,7 @@ export function StudioView(props: {
 
   const needModel = mode !== 'voice_design' && mode !== 'voice_recommend'
   const runningCount = tasks.filter(task => task.status === 'running').length
-  /** 结果列只显示当前模式的任务（历史面板已按模式分组）。 */
+  /** The results column shows only tasks of the current mode (the history panel is already grouped by mode). */
   const visibleTasks = useMemo(() => tasks.filter(task => task.mode === mode), [tasks, mode])
 
   return (
@@ -1138,31 +1139,31 @@ export function StudioView(props: {
           ))}
         </div>
 
-        <p className={css.formSection}>输入</p>
+        <p className={css.formSection}>Input</p>
         <label className={css.label}>
-          <span>{mode === 'voice_design' ? '音色描述' : mode === 'voice_recommend' ? '音色需求' : mode === 'tts' ? '文本' : '提示词'}</span>
+          <span>{mode === 'voice_design' ? 'Voice description' : mode === 'voice_recommend' ? 'Voice requirement' : mode === 'tts' ? 'Text' : 'Prompt'}</span>
           <textarea
             className={css.textarea}
             value={prompt}
             onChange={event => setPrompt(event.target.value)}
-            placeholder={mode === 'voice_recommend' ? '描述你想要的音色，例如：17岁清亮甜美的少女音，适合活泼女主角，英式口音…' : tt('prompt.placeholder')}
+            placeholder={mode === 'voice_recommend' ? 'Describe the voice you want, e.g. clear, sweet 17-year-old female voice for a lively heroine, British accent…' : tt('prompt.placeholder')}
           />
         </label>
         {mode !== 'voice_recommend' ? (
           <div className={css.enhanceActionsRow}>
             <button type="button" className={css.ghostButton} disabled={enhancing} onClick={() => void runEnhance()}>
-              {enhancing ? '增强中…' : '✨ 增强提示词'}
+              {enhancing ? 'Enhancing…' : '✨ Enhance prompt'}
             </button>
           </div>
         ) : null}
         {enhancePreview !== null && mode !== 'voice_recommend' ? (
           <div className={css.enhanceCard}>
             <div className={css.enhanceCardHead}>
-              <strong>增强结果（{modeLabelOf(mode)}）</strong>
+              <strong>Enhanced result ({modeLabelOf(mode)})</strong>
               <span className={css.enhanceActions}>
-                <button type="button" className={css.ghostButton} onClick={() => { setPrompt(enhancePreview); setEnhancePreview(null); props.showToast('已应用增强结果') }}>应用</button>
-                <button type="button" className={css.ghostButton} disabled={enhancing} onClick={() => void runEnhance()}>重新生成</button>
-                <button type="button" className={css.ghostButton} onClick={() => setEnhancePreview(null)}>放弃</button>
+                <button type="button" className={css.ghostButton} onClick={() => { setPrompt(enhancePreview); setEnhancePreview(null); props.showToast('Enhanced result applied') }}>Apply</button>
+                <button type="button" className={css.ghostButton} disabled={enhancing} onClick={() => void runEnhance()}>Regenerate</button>
+                <button type="button" className={css.ghostButton} onClick={() => setEnhancePreview(null)}>Discard</button>
               </span>
             </div>
             <textarea className={css.textarea} value={enhancePreview} readOnly />
@@ -1172,26 +1173,26 @@ export function StudioView(props: {
         {mode === 'voice_design' ? (
           <>
             <label className={css.label}>
-              <span>厂商 / 渠道</span>
+              <span>Vendor / Channel</span>
               <select className={css.input} value={designChannelId} onChange={event => setDesignChannelId(event.target.value)}>
-                {channels.length === 0 ? <option value="">（尚未配置渠道）</option> : null}
+                {channels.length === 0 ? <option value="">(no channel configured yet)</option> : null}
                 {channels.map(candidate => (
                   <option key={candidate.id} value={candidate.id}>
-                    {candidate.name}（{candidate.preset === 'minimax' ? 'MiniMax' : candidate.preset === 'elevenlabs' ? 'ElevenLabs' : candidate.preset || '自定义'}）
+                    {candidate.name} ({candidate.preset === 'minimax' ? 'MiniMax' : candidate.preset === 'elevenlabs' ? 'ElevenLabs' : candidate.preset || 'Custom'})
                   </option>
                 ))}
               </select>
             </label>
-            <p className={css.hint}>MiniMax：/v1/voice_design；ElevenLabs：/v1/text-to-voice/design（试听文本 100-1000 字符，过短将自动生成）</p>
+            <p className={css.hint}>MiniMax: /v1/voice_design; ElevenLabs: /v1/text-to-voice/design (preview text 100-1000 characters; shorter text is auto-generated)</p>
             <label className={css.label}>
-              <span>试听文本</span>
-              <input className={css.input} value={previewText} onChange={event => setPreviewText(event.target.value)} placeholder="你好，这是新设计的音色试听。" />
+              <span>Preview text</span>
+              <input className={css.input} value={previewText} onChange={event => setPreviewText(event.target.value)} placeholder="Hello, this is a preview of the newly designed voice." />
             </label>
           </>
         ) : mode === 'voice_recommend' ? (
           <>
             <label className={css.label}>
-              <span>厂商 / 渠道</span>
+              <span>Vendor / Channel</span>
               <select className={css.input} value={recommendChannelId} onChange={event => setRecommendChannelId(event.target.value)}>
                 {channels.map(channel => (
                   <option key={channel.id} value={channel.id}>{channel.name}</option>
@@ -1199,30 +1200,30 @@ export function StudioView(props: {
               </select>
             </label>
             <label className={css.label}>
-              <span>推荐数量</span>
+              <span>Number of recommendations</span>
               <select className={css.input} value={String(recommendTopK)} onChange={event => setRecommendTopK(Number(event.target.value))}>
-                <option value="3">3 条</option>
-                <option value="5">5 条</option>
-                <option value="8">8 条</option>
-                <option value="10">10 条</option>
+                <option value="3">3 items</option>
+                <option value="5">5 items</option>
+                <option value="8">8 items</option>
+                <option value="10">10 items</option>
               </select>
             </label>
-            <p className={css.hint}>按需求描述挑选：候选范围为该渠道全部可用音色（语言/口音等由描述自然约束），结果会记录到右侧「推荐记录」</p>
+            <p className={css.hint}>Picked from the requirement description: the candidates are every voice available in the channel (language/accent and similar are naturally constrained by the description); results are recorded under "Recommendation records" on the right</p>
           </>
         ) : null}
 
-        <p className={css.formSection}>模型</p>
+        <p className={css.formSection}>Model</p>
         {needModel ? (
-          <label className={css.checkbox} title="选择多个模型，用相同参数逐个生成，便于对比效果">
+          <label className={css.checkbox} title="Select several models and generate with the same parameters one by one to compare results">
             <input type="checkbox" checked={compareMode} onChange={event => setCompareMode(event.target.checked)} />
-            <span>模型对比（多模型同参数生成）</span>
+            <span>Model comparison (same parameters, several models)</span>
           </label>
         ) : null}
 
         {needModel ? (
           compareMode ? (
             <div className={css.compareBox}>
-              <span className={css.label}>对比模型（至少 2 个，最多 4 个）</span>
+              <span className={css.label}>Comparison models (2 to 4)</span>
               <div className={css.compareChips}>
                 {visibleModels.map(item => (
                   <button
@@ -1237,10 +1238,10 @@ export function StudioView(props: {
                     {item}
                   </button>
                 ))}
-                {visibleModels.length === 0 ? <p className={css.hint}>当前模式暂无可用模型</p> : null}
+                {visibleModels.length === 0 ? <p className={css.hint}>No models available for the current mode</p> : null}
               </div>
               <details className={css.advanced}>
-                <summary>每模型参数覆盖（默认自动：沿用上方相同配置）</summary>
+                <summary>Per-model parameter overrides (default auto: inherit the same config above)</summary>
                 <div className={css.overrideTable}>
                   <div className={css.overrideRow}>
                     <span className={`${css.overrideCell} ${css.overrideCellHead}`} />
@@ -1248,9 +1249,9 @@ export function StudioView(props: {
                   </div>
                   {overrideRowSpecs(mode).map(row => (
                     <div key={row.key} className={css.overrideRow}>
-                      <span className={css.overrideCell} title={`${row.hint ?? ''}${row.presets.length < 3 ? `（适用：${row.presets.map(presetLabel).join('/')}）` : ''}`}>
+                      <span className={css.overrideCell} title={`${row.hint ?? ''}${row.presets.length < 3 ? ` (applies to: ${row.presets.map(presetLabel).join('/')})` : ''}`}>
                         {row.label}
-                        {row.presets.length < 3 ? <span className={css.overrideOnly}> 仅{row.presets.map(presetLabel).join('/')}</span> : null}
+                        {row.presets.length < 3 ? <span className={css.overrideOnly}> only {row.presets.map(presetLabel).join('/')}</span> : null}
                       </span>
                       {compareModels.map(item => {
                         const entry = modelOptions.models.find(candidate => candidate.alias === item)
@@ -1268,7 +1269,7 @@ export function StudioView(props: {
                                   [item]: { ...(current[item] ?? {}), [row.key]: event.target.value },
                                 }))
                               }}>
-                                <option value="">自动</option>
+                                <option value="">Auto</option>
                                 {(fieldOptionsFor(row.key, entry.preset, mode) ?? row.options ?? []).map(option => <option key={option} value={option}>{option}</option>)}
                               </select>
                             ) : (
@@ -1276,7 +1277,7 @@ export function StudioView(props: {
                                 className={css.input}
                                 type={row.type === 'number' ? 'number' : 'text'}
                                 value={value}
-                                placeholder={row.placeholder ?? '自动'}
+                                placeholder={row.placeholder ?? 'Auto'}
                                 onChange={event => {
                                   setOverrides(current => ({
                                     ...current,
@@ -1297,12 +1298,12 @@ export function StudioView(props: {
             <label className={css.label}>
               <span>{tt('model.label')}</span>
               <select className={css.input} value={model} onChange={event => setModel(event.target.value)}>
-                {visibleModels.length === 0 ? <option value="">（当前模式暂无可用模型）</option> : null}
+                {visibleModels.length === 0 ? <option value="">(no models available for the current mode)</option> : null}
                 {groupedModels.map(group => (
                   <optgroup key={group.channelId} label={group.channelName}>
                     {group.models.map(item => (
                       <option key={item.alias} value={item.alias}>
-                        {/^stable-audio-/i.test(item.alias) ? `${item.alias} · 音乐/音效` : item.alias}
+                        {/^stable-audio-/i.test(item.alias) ? `${item.alias} · Music/SFX` : item.alias}
                       </option>
                     ))}
                   </optgroup>
@@ -1312,7 +1313,7 @@ export function StudioView(props: {
           )
         ) : null}
 
-        {effectiveSpecs.some(spec => spec.advanced !== true) ? <p className={css.formSection}>生成参数</p> : null}
+        {effectiveSpecs.some(spec => spec.advanced !== true) ? <p className={css.formSection}>Generation parameters</p> : null}
         <div className={css.formFields}>
           {effectiveSpecs.filter(spec => spec.advanced !== true).map(spec => (
             <div key={spec.key} className={spec.key === 'lyrics' || spec.key === 'toneText' ? css.fieldFull : css.fieldCell}>
@@ -1323,15 +1324,15 @@ export function StudioView(props: {
 
         {mode === 'tts' && effectiveSpecs.some(spec => spec.advanced === true) ? (
           <details className={css.advanced}>
-            <summary>MiniMax 高级参数</summary>
+            <summary>MiniMax advanced parameters</summary>
             {effectiveSpecs.filter(spec => spec.advanced === true).map(spec => renderField(spec))}
           </details>
         ) : null}
 
         {mode !== 'voice_recommend' ? (
-          <label className={css.checkbox} title="生成完成后自动保存到资源库；也可在设置中开启全部自动保存">
+          <label className={css.checkbox} title="Automatically save to the library after generation; you can also enable auto-save for everything in Settings">
             <input type="checkbox" checked={saveToLibrary} onChange={event => setSaveToLibrary(event.target.checked)} />
-            <span>生成后保存到资源库</span>
+            <span>Save to the library after generation</span>
           </label>
         ) : null}
 
@@ -1343,7 +1344,7 @@ export function StudioView(props: {
             disabled={!connected || recommending}
             onClick={() => void recommendVoice()}
           >
-            {recommending ? 'AI 推荐中…' : '✨ AI 推荐音色'}
+            {recommending ? 'AI recommending…' : '✨ AI recommend voices'}
           </button>
         ) : (
           <button
@@ -1352,10 +1353,10 @@ export function StudioView(props: {
             disabled={!connected || (compareMode && needModel ? compareModels.length < 2 : needModel && visibleModels.length === 0)}
             onClick={submit}
           >
-            {(compareMode && needModel ? '对比生成' : tt('generate'))}
+            {(compareMode && needModel ? 'Generate comparison' : tt('generate'))}
           </button>
         )}
-        {runningCount > 0 ? <p className={css.hint}>进行中任务：{runningCount} 个（并发上限在「设置 → 插件 → AI 音频」调整）</p> : null}
+        {runningCount > 0 ? <p className={css.hint}>Running tasks: {runningCount} (adjust the concurrency cap in Settings → Plugins → AI Audio)</p> : null}
       </div>
 
       <div className={css.resultCol}>
@@ -1365,18 +1366,18 @@ export function StudioView(props: {
             {recommending ? (
               <div className={css.resultEmpty}>
                 <span className={css.resultEmptyIcon}>🎤</span>
-                <p>正在让模型从候选音色中挑选…（约 10-45 秒，结果会记录到右侧）</p>
+                <p>Asking the model to pick from the candidate voices… (about 10-45 s; the result is recorded on the right)</p>
               </div>
             ) : null}
             {!recommending && recommendResult !== null ? (
               <div className={css.taskList}>
                 <div className={css.taskCard}>
                   <div className={css.taskHead}>
-                    <span className={css.resultModeChip}>音色推荐</span>
+                    <span className={css.resultModeChip}>Voice recommendation</span>
                     <span className={css.taskLabel} title={recommendResult.requirement}>{recommendResult.requirement}</span>
                   </div>
                   <div className={css.historyMeta}>
-                    {recommendResult.channel} · 候选池 {recommendResult.candidateCount} 个音色 · 推荐 {recommendResult.voices.length} 条
+                    {recommendResult.channel} · candidate pool {recommendResult.candidateCount} voices · {recommendResult.voices.length} recommendations
                   </div>
                   {recommendResult.voices.map((voice, index) => (
                     <div className={css.recVoiceRow} key={`${voice.source}:${voice.voice_id}`}>
@@ -1391,15 +1392,15 @@ export function StudioView(props: {
                         </div>
                         {voice.descriptive === undefined && (voice.labels === undefined || Object.keys(voice.labels).length === 0) ? null : (
                           <div className={css.historyMeta}>
-                            {voice.descriptive !== undefined ? `标签 descriptive: ${voice.descriptive}` : ''}
-                            {voice.labels !== undefined ? Object.entries(voice.labels).filter(([key]) => key !== 'description' && key !== 'descriptive').map(([key, value]) => `${key === 'use_case' ? '用途' : key === 'accent' ? '口音' : key === 'gender' ? '性别' : key === 'age' ? '年龄' : key}: ${value}`).join(' · ') : ''}
+                            {voice.descriptive !== undefined ? `descriptive label: ${voice.descriptive}` : ''}
+                            {voice.labels !== undefined ? Object.entries(voice.labels).filter(([key]) => key !== 'description' && key !== 'descriptive').map(([key, value]) => `${key === 'use_case' ? 'use case' : key === 'accent' ? 'accent' : key === 'gender' ? 'gender' : key === 'age' ? 'age' : key}: ${value}`).join(' · ') : ''}
                           </div>
                         )}
                         {voice.description === undefined || voice.description === '' ? null : <p className={css.recDescription}>{voice.description}</p>}
                         {voice.preview_url === undefined || voice.preview_url === '' ? null : <AudioPlayer src={voice.preview_url} compact />}
                       </div>
                       <button type="button" className={css.ghostButton} onClick={() => reuseRecommendVoice(voice.voice_id, recommendResult.channelId)}>
-                        用此音色生成
+                        Generate with this voice
                       </button>
                     </div>
                   ))}
@@ -1409,14 +1410,14 @@ export function StudioView(props: {
             {!recommending && recommendResult === null ? (
               <div className={css.resultEmpty}>
                 <span className={css.resultEmptyIcon}>🎤</span>
-                <p>在左侧描述想要的音色，点「✨ AI 推荐音色」</p>
-                <p className={css.resultEmptyHint}>模型会从该渠道候选池里挑最匹配的 top-k 音色；每次推荐自动记录到右侧「推荐记录」</p>
+                <p>Describe the voice you want on the left, then click "✨ AI recommend voices"</p>
+                <p className={css.resultEmptyHint}>The model picks the best-matching top-k voices from that channel candidate pool; every recommendation is recorded under "Recommendation records" on the right</p>
                 <button
                   type="button"
                   className={css.ghostButton}
-                  onClick={() => setPrompt('17岁清亮甜美的少女音，适合活泼女主角，英式口音')}
+                  onClick={() => setPrompt('clear, sweet 17-year-old female voice for a lively heroine, British accent')}
                 >
-                  填入示例需求
+                  Fill in an example requirement
                 </button>
               </div>
             ) : null}
@@ -1428,16 +1429,16 @@ export function StudioView(props: {
           <div className={css.resultEmpty}>
             <span className={css.resultEmptyIcon}>🎵</span>
             <p>{tt('result.empty')}</p>
-            <p className={css.resultEmptyHint}>点击「开始生成」即创建一个任务，可同时进行多个；勾选「模型对比」用多个模型同参数生成对比</p>
+            <p className={css.resultEmptyHint}>Click "Start generating" to create a task; several can run at once; tick "Model comparison" to generate the same parameters with several models</p>
             <button type="button" className={css.ghostButton} onClick={() => {
               const examples: Record<AudioMode, string> = {
-                tts: '今天是不是很开心呀(laughs)，当然了！我们一起去公园散步吧。',
+                tts: 'Are we happy today? (laughs) Of course we are! Let us go for a walk in the park.',
                 music: 'Cinematic orchestral piece with a clear "before/after" transition at 1:00, starting minimalist piano + strings, then full orchestra entrance with timpani and brass at the 1-minute mark.',
-                sfx: '科技感 UI 提示音：清脆短促，带轻微回声与空气感。',
-                voice_design: '讲述悬疑故事的播音员，声音低沉富有磁性，语速时快时慢，营造紧张神秘的氛围。',
+                sfx: 'Futuristic UI notification: crisp and short, with a light echo and airiness.',
+                voice_design: 'A narrator telling a suspense story: low, magnetic voice, varying pace, building a tense, mysterious atmosphere.',
               }
               setPrompt(examples[mode] ?? '')
-            }}>填入示例 prompt</button>
+            }}>Fill in an example prompt</button>
           </div>
         ) : (
           <div className={css.taskList}>
@@ -1446,12 +1447,12 @@ export function StudioView(props: {
                 ? Math.round((task.finishedAt - task.startedAt) / 1000)
                 : Math.round((Date.now() - task.startedAt) / 1000)
               const statusText = task.status === 'running'
-                ? `生成中 ${task.progress.done}/${task.progress.total}${task.progress.current !== '' ? ` · ${task.progress.current}` : ''} · ${elapsed}s`
+                ? `Generating ${task.progress.done}/${task.progress.total}${task.progress.current !== '' ? ` · ${task.progress.current}` : ''} · ${elapsed}s`
                 : task.status === 'done'
-                  ? `完成 · ${task.groups.reduce((sum, group) => sum + group.outputs.length, 0)} 段 · ${elapsed}s`
+                  ? `Completed · ${task.groups.reduce((sum, group) => sum + group.outputs.length, 0)} file(s) · ${elapsed}s`
                   : task.status === 'cancelled'
-                    ? '已取消'
-                    : '失败'
+                    ? 'Cancelled'
+                    : 'Failed'
               return (
                 <div className={css.taskCard} key={task.id} data-state={task.status}>
                   <div className={css.taskHead}>
@@ -1463,9 +1464,9 @@ export function StudioView(props: {
                     ) : null}
                     <span className={css.taskActions}>
                       {task.status === 'running' ? (
-                        <button type="button" className={css.ghostButton} onClick={() => cancelTask(task.id)}>取消</button>
+                        <button type="button" className={css.ghostButton} onClick={() => cancelTask(task.id)}>Cancel</button>
                       ) : null}
-                      <button type="button" className={css.ghostButton} onClick={() => removeTask(task.id)}>移除</button>
+                      <button type="button" className={css.ghostButton} onClick={() => removeTask(task.id)}>Remove</button>
                     </span>
                   </div>
                   {task.error !== undefined ? <p className={css.hint} data-error>{task.error}</p> : null}
@@ -1475,11 +1476,11 @@ export function StudioView(props: {
                         <div className={css.compareGroupHead}>
                           <span className={css.compareModelName}>{group.model}</span>
                           <span className={css.compareState}>
-                            {group.state === 'waiting' ? '等待中…'
-                              : group.state === 'running' ? '生成中…'
-                                : group.state === 'done' ? <><CheckIcon /> 完成</>
-                                  : group.state === 'cancelled' ? '已取消'
-                                    : '失败'}
+                            {group.state === 'waiting' ? 'Waiting…'
+                              : group.state === 'running' ? 'Generating…'
+                                : group.state === 'done' ? <><CheckIcon /> Completed</>
+                                  : group.state === 'cancelled' ? 'Cancelled'
+                                    : 'Failed'}
                           </span>
                         </div>
                         {group.state === 'error' ? <p className={css.hint} data-error>{group.error}</p> : null}
@@ -1504,20 +1505,20 @@ export function StudioView(props: {
         {mode === 'voice_recommend' ? (
           <>
             <div className={css.historyHeader}>
-              <strong className={css.historyTitle}>推荐记录</strong>
+              <strong className={css.historyTitle}>Recommendation records</strong>
             </div>
             {recommendRecords.length === 0 ? (
-              <p className={css.historyEmpty}>还没有推荐记录——在左侧输入音色需求，点「✨ AI 推荐音色」后自动记录在这里</p>
+              <p className={css.historyEmpty}>No recommendation records yet — enter a voice requirement on the left and click "✨ AI recommend voices"; records appear here automatically</p>
             ) : (
               <div className={css.historyList}>
                 {recommendRecords.map(record => (
                   <details className={css.historyItem} key={record.id}>
                     <summary className={css.historyCompareSummary}>
                       <span className={css.historyPrompt}>{record.requirement}</span>
-                      <span className={css.historyCompareBadge}>{record.channel} · {record.recommendations.length} 条</span>
+                      <span className={css.historyCompareBadge}>{record.channel} · {record.recommendations.length} items</span>
                       <span className={css.historyTime}>{formatClock(record.createdAt)}</span>
                     </summary>
-                    <div className={css.historyMeta}>候选池 {record.candidate_count} 个音色</div>
+                    <div className={css.historyMeta}>Candidate pool: {record.candidate_count} voices</div>
                     {record.recommendations.map((voice, index) => (
                       <div className={css.recVoiceRow} key={`${record.id}:${voice.voice_id}`}>
                         <span className={css.recRank}>{index + 1}</span>
@@ -1534,12 +1535,12 @@ export function StudioView(props: {
                           className={css.ghostButton}
                           onClick={() => reuseRecommendVoice(voice.voice_id, record.channel_id ?? recommendChannelId)}
                         >
-                          用此音色生成
+                          Generate with this voice
                         </button>
                       </div>
                     ))}
                     <div className={css.historyActions}>
-                      <button type="button" className={css.historyIcon} title="删除这条推荐记录" onClick={() => void removeRecommendRecord(record.id)}>✕</button>
+                      <button type="button" className={css.historyIcon} title="Delete this recommendation record" onClick={() => void removeRecommendRecord(record.id)}>✕</button>
                     </div>
                   </details>
                 ))}
@@ -1550,7 +1551,7 @@ export function StudioView(props: {
           <>
         <div className={css.historyHeader}>
           <strong className={css.historyTitle}>{tt('history.title')}</strong>
-          <button type="button" className={css.historyClear} onClick={clear}>清空</button>
+          <button type="button" className={css.historyClear} onClick={clear}>Clear</button>
         </div>
         {entries.length === 0 ? <p className={css.historyEmpty}>{tt('history.empty')}</p> : (
           <>
@@ -1563,7 +1564,7 @@ export function StudioView(props: {
                   data-active={historyTab === tab ? 'true' : 'false'}
                   onClick={() => setHistoryTab(tab)}
                 >
-                  {tab === 'all' ? '全部' : modeLabelOf(tab)}
+                  {tab === 'all' ? 'All' : modeLabelOf(tab)}
                   <span className={css.historyTabCount}>
                     {tab === 'all' ? entries.length : historyItems.filter(item => item.mode === tab).length}
                   </span>
@@ -1577,7 +1578,7 @@ export function StudioView(props: {
                     <details className={css.historyItem} key={item.key} open>
                       <summary className={css.historyCompareSummary}>
                         <span className={css.historyPrompt}>{item.prompt}</span>
-                        <span className={css.historyCompareBadge}>对比 · {item.models.length} 个模型</span>
+                        <span className={css.historyCompareBadge}>Comparison · {item.models.length} models</span>
                         <span className={css.historyTime}>{formatClock(item.createdAt)}</span>
                       </summary>
                       <div className={css.historyMeta}>{modeLabelOf(item.mode)} · {item.models.map(model => model.model).join(' / ')}</div>
@@ -1591,13 +1592,13 @@ export function StudioView(props: {
                           ))}
                           <div className={css.historyActions}>
                             <button type="button" className={css.historyAction} onClick={() => openSaveDialog(audioRefsOfEntry(model.entry), contextOfEntry(model.entry))}>
-                              <StarIcon /> 入库
+                              <StarIcon /> In library
                             </button>
                           </div>
                         </div>
                       ))}
                       <div className={css.historyActions}>
-                        <button type="button" className={css.historyIcon} title="恢复（回填配置与全部模型）" onClick={() => restoreFromParams(
+                        <button type="button" className={css.historyIcon} title="Restore (backfill config and all models)" onClick={() => restoreFromParams(
                           item.models.length > 0 ? paramsOfEntry(item.models[0]!.entry) : {},
                           item.mode,
                           item.models[0]?.model ?? '',
@@ -1605,7 +1606,7 @@ export function StudioView(props: {
                           overridesOfCompare(item.models),
                           item.models.map(model => ({ model: model.model, audio: historyAudioToGenerated(model.entry.id, model.entry.audio) })),
                         )}>↺</button>
-                        <button type="button" className={css.historyIcon} title="删除整个对比任务" onClick={() => void deleteHistoryEntries(item.models.map(model => model.entry.id))}>✕</button>
+                        <button type="button" className={css.historyIcon} title="Delete the whole comparison task" onClick={() => void deleteHistoryEntries(item.models.map(model => model.entry.id))}>✕</button>
                       </div>
                     </details>
                   )
@@ -1615,7 +1616,7 @@ export function StudioView(props: {
                   <div className={css.historyItem} key={item.key}>
                     <div className={css.historyPrompt}>{entry.prompt}</div>
                     {entry.mode === 'voice_design' && entry.previewText !== undefined && entry.previewText.trim() !== '' ? (
-                      <div className={css.historyMeta} title="试听文本（恢复时会回填到表单）">试听文本：{entry.previewText}</div>
+                      <div className={css.historyMeta} title="Preview text (backfilled into the form when restoring)">Preview text: {entry.previewText}</div>
                     ) : null}
                     <div className={css.historyMeta}>{modeLabelOf(entry.mode)} · {entry.model}{entry.channel ? ` · ${entry.channel}` : ''}</div>
                     <div className={css.historyTime}>{formatClock(entry.createdAt)}</div>
@@ -1623,7 +1624,7 @@ export function StudioView(props: {
                       <AudioPlayer key={index} src={audio.url} compact itemKey={`${entry.id}-${index}`} />
                     ))}
                     <div className={css.historyActions}>
-                      <button type="button" className={css.historyIcon} title="恢复（回填配置与 prompt）" onClick={() => restoreFromParams(
+                      <button type="button" className={css.historyIcon} title="Restore (backfill config and prompt)" onClick={() => restoreFromParams(
                         paramsOfEntry(entry),
                         entry.mode,
                         entry.model,
@@ -1631,8 +1632,8 @@ export function StudioView(props: {
                         undefined,
                         [{ model: entry.model, audio: historyAudioToGenerated(entry.id, entry.audio) }],
                       )}>↺</button>
-                      <button type="button" className={css.historyIcon} title="删除这条记录" onClick={() => void deleteHistoryEntries([entry.id])}>✕</button>
-                      <button type="button" className={css.historyIcon} title="加入资源库" onClick={() => openSaveDialog(audioRefsOfEntry(entry), contextOfEntry(entry))}>
+                      <button type="button" className={css.historyIcon} title="Delete this record" onClick={() => void deleteHistoryEntries([entry.id])}>✕</button>
+                      <button type="button" className={css.historyIcon} title="Add to library" onClick={() => openSaveDialog(audioRefsOfEntry(entry), contextOfEntry(entry))}>
                         <StarIcon />
                       </button>
                     </div>

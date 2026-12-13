@@ -1,5 +1,5 @@
 /**
- * Tiny inline SVG icon set for the AI 音频 panel (no icon dependency).
+ * Tiny inline SVG icon set for the AI Audio panel (no icon dependency).
  * Each icon is a 1em × 1em stroke/fill glyph that inherits currentColor.
  */
 

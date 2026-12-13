@@ -2,13 +2,13 @@
  * Shared panel helpers: active-dictionary pick and a small error extractor.
  */
 
-import { en, zh, type AudioGenKey } from './locales.ts'
+import { en, ru, type AudioGenKey } from './locales.ts'
 
 export type TranslateValues = Record<string, string | number>
 
 export function dictionary(): Record<string, string> {
-  const lang = typeof document !== 'undefined' ? document.documentElement.lang : 'zh'
-  return lang.toLowerCase().startsWith('en') ? { ...en } : { ...zh }
+  const lang = typeof document !== 'undefined' ? document.documentElement.lang : 'en'
+  return lang.toLowerCase().startsWith('ru') ? { ...ru } : { ...en }
 }
 
 export function tt(key: AudioGenKey, values?: TranslateValues): string {

@@ -1,61 +1,61 @@
 ---
 name: dsh-audiogen-tts
-description: DSH AI 音频插件（dsh-audiogen）的 TTS 文本转语音技能：先确认渠道/模型/音色，再调用 generate_audio(mode=tts)；包含 MiniMax 官方 t2a_v2 全字段（语速/音量/音调/情绪/采样率/码率/声道/发音词典/字幕/变声/双音色混合）、ElevenLabs 与 Stable Audio 的对应参数说明，以及常见错误（voice-required、网关 404 Invalid URL 等）的处理。
-whenToUse: 用户提出朗读、配音、语音合成、TTS，或触发 /audio:tts 时使用；MiniMax 必须提供音色 voice_id。
+description: TTS text-to-speech skill of the DSH AI audio plugin (dsh-audiogen): confirm the channel/model/voice first, then call generate_audio(mode=tts); covers the full MiniMax official t2a_v2 field set (speed/volume/pitch/emotion/sample rate/bitrate/channels/pronunciation dictionary/subtitles/voice modification/dual-voice blending), the equivalent ElevenLabs and Stable Audio parameters, and handling of common errors (voice-required, gateway 404 Invalid URL, etc.).
+whenToUse: Use when the user asks for narration, dubbing, speech synthesis, TTS, or triggers /audio:tts; MiniMax requires a voice_id.
 ---
-# TTS 文本转语音
+# TTS text-to-speech
 
-## 触发
-- `/audio:tts <文本>`
-- 用户说“朗读 / 配音 / 语音生成”
+## Triggers
+- `/audio:tts <text>`
+- The user says "read aloud / dub / generate speech"
 
-## 参数
-- text: 必填，要朗读的文本
-- model: 可选，已配置的模型/音色（MiniMax 为 speech-2.6/2.8 系列）
-- voice: 可选，音色；**MiniMax 必填**（voice_id，如 male-qn-qingse、female-shaonv）
-- speed: 可选，语速倍率（MiniMax 0.5-2.0，默认 1）
-- format: 可选，mp3 / wav / flac / aac / pcm
+## Parameters
+- text: required, the text to read
+- model: optional, a configured model/voice (MiniMax: the speech-2.6/2.8 family)
+- voice: optional, the voice; **required for MiniMax** (voice_id, e.g. male-qn-qingse, female-shaonv)
+- speed: optional, the speech-rate multiplier (MiniMax 0.5-2.0, default 1)
+- format: optional, mp3 / wav / flac / aac / pcm
 
-## 流程
-1. 确认已配置音频渠道（设置 → 插件 → AI 音频）。
-2. 若用户未指定模型且有多个，先询问。
-3. 调用 `generate_audio` 工具，mode=tts。
-4. 把返回的音频 URL 提供给用户，可播放/下载。
+## Flow
+1. Confirm that an audio channel is configured (Settings → Plugins → AI Audio).
+2. If the user gave no model and several exist, ask first.
+3. Call the `generate_audio` tool with mode=tts.
+4. Hand the returned audio URL to the user for playback/download.
 
-## MiniMax 官方 t2a_v2 字段参考（POST /v1/t2a_v2）
+## MiniMax official t2a_v2 field reference (POST /v1/t2a_v2)
 
-引擎按官方协议逐字段透传（无值时不发送）；以下字段均可在 `generate_audio` 中按需传入（仅 MiniMax 渠道生效）：
+The engine forwards each field per the official protocol (fields without a value are not sent); all of the following can be passed to `generate_audio` as needed (they only take effect on MiniMax channels):
 
-| 字段 | 工具参数 | 说明 |
+| Field | Tool parameter | Notes |
 | --- | --- | --- |
-| model | model | 模型：speech-2.8-hd / speech-2.8-turbo / speech-2.6-hd / speech-2.6-turbo / speech-02-hd / speech-02-turbo |
-| text | prompt | 文本，支持 (laughs) 等标签 |
-| stream | — | 固定 false（引擎非流式消费） |
-| voice_setting.voice_id | voice | **必填**音色；账号音色可在设置中「获取可用模型」拉取 |
-| voice_setting.speed | speed | 0.5-2.0，默认 1 |
-| voice_setting.vol | vol | 音量 0-10，默认 1 |
-| voice_setting.pitch | pitch | 音调偏移 -12~12，默认 0 |
-| voice_setting.emotion | emotion | 情绪：happy / sad / angry / nervous / fearful / bored 等 |
-| voice_setting.text_normalization | text_normalization | 文本归一化开关 |
-| voice_setting.latex_read | latex_read | 数学公式朗读开关 |
-| pronunciation_dict.tone | pronunciation_tone | 发音词典条目数组，如 ["处理/(chu3)(li3)", "危险/dangerous"]（每项 "文字/读音"） |
-| audio_setting.format | format | mp3 / wav / pcm，默认 mp3 |
-| audio_setting.sample_rate | sample_rate | 16000/24000/32000/44100/48000，默认 32000 |
-| audio_setting.bitrate | bitrate | 64000-320000，默认 128000 |
-| audio_setting.channel | channel | 1 或 2，默认 1 |
-| audio_setting.force_cbr | force_cbr | 强制 CBR 编码 |
-| subtitle_enable | subtitle_enable | 生成字幕（响应携带字幕内容） |
-| aigc_watermark | aigc_watermark | AIGC 水印 |
-| language_boost | language_boost | 语言增强（模型相关，如中英混读） |
-| voice_modify | voice_modify | 变声 {pitch, intensity, timbre, sound_effects}（speech-2.8 等支持） |
-| timbre_weights | timbre_weights | 双音色混合 [{voice_id, weight}] |
+| model | model | Model: speech-2.8-hd / speech-2.8-turbo / speech-2.6-hd / speech-2.6-turbo / speech-02-hd / speech-02-turbo |
+| text | prompt | Text; supports tags such as (laughs) |
+| stream | — | Always false (the engine consumes non-streaming responses) |
+| voice_setting.voice_id | voice | **Required** voice; account voices can be pulled via "Fetch available models" in Settings |
+| voice_setting.speed | speed | 0.5-2.0, default 1 |
+| voice_setting.vol | vol | Volume 0-10, default 1 |
+| voice_setting.pitch | pitch | Pitch shift -12~12, default 0 |
+| voice_setting.emotion | emotion | Emotion: happy / sad / angry / nervous / fearful / bored, etc. |
+| voice_setting.text_normalization | text_normalization | Text normalization toggle |
+| voice_setting.latex_read | latex_read | Math-formula reading toggle |
+| pronunciation_dict.tone | pronunciation_tone | Array of pronunciation-dictionary entries, e.g. ["word/(chu3)(li3)", "story/dangerous"] (each "word/pronunciation") |
+| audio_setting.format | format | mp3 / wav / pcm, default mp3 |
+| audio_setting.sample_rate | sample_rate | 16000/24000/32000/44100/48000, default 32000 |
+| audio_setting.bitrate | bitrate | 64000-320000, default 128000 |
+| audio_setting.channel | channel | 1 or 2, default 1 |
+| audio_setting.force_cbr | force_cbr | Force CBR encoding |
+| subtitle_enable | subtitle_enable | Generate subtitles (the response carries subtitle content) |
+| aigc_watermark | aigc_watermark | AIGC watermark |
+| language_boost | language_boost | Language boost (model-dependent, e.g. Chinese-English mixed) |
+| voice_modify | voice_modify | Voice modification {pitch, intensity, timbre, sound_effects} (supported by speech-2.8 and newer) |
+| timbre_weights | timbre_weights | Dual-voice blending [{voice_id, weight}] |
 
-### 网关/代理渠道
-- 官方默认地址 `https://api.minimaxi.com`（原生 `/v1/t2a_v2`，字段全量支持）。
-- 若渠道配置为 New API 一类网关（只暴露 OpenAI 兼容 `/v1/audio/speech`，对 `/v1/t2a_v2` 返回 404 Invalid URL），引擎会自动回退到 `/v1/audio/speech`，并把上述官方字段放进 `metadata` 供网关合并转发；此类网关的字段支持取决于其实现。
-- 回退也失败时，错误信息会同时给出两种端点与排查建议。
+### Gateway/proxy channels
+- The official default URL is `https://api.minimaxi.com` (native `/v1/t2a_v2`, full field support).
+- If the channel is configured as a New API-style gateway (exposing only the OpenAI-compatible `/v1/audio/speech` and returning 404 Invalid URL for `/v1/t2a_v2`), the engine automatically falls back to `/v1/audio/speech` and puts the official fields into `metadata` for the gateway to merge and forward; field support on such gateways depends on their implementation.
+- When the fallback also fails, the error message lists both endpoints and troubleshooting advice.
 
-### 常见错误
-- `voice-required`：未选择音色，需传 voice（voice_id）。
-- HTTP 404 Invalid URL：网关未路由 `/v1/t2a_v2`（已自动回退）。
-- `HTTP 400` 且 base_resp.status_code 非 0：上游参数不合法（如 emotion 不受该音色支持）。
+### Common errors
+- `voice-required`: no voice selected — pass voice (voice_id).
+- HTTP 404 Invalid URL: the gateway does not route `/v1/t2a_v2` (the fallback has already run).
+- `HTTP 400` with a non-zero base_resp.status_code: invalid upstream parameters (e.g. the emotion is not supported by that voice).

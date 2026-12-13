@@ -4,7 +4,7 @@
  *
  * Only the officially supported audio vendors are offered here — MiniMax,
  * ElevenLabs and Stability AI. Any other endpoint (including OpenAI-compatible
- * TTS gateways) is added through the "自定义渠道" flow instead.
+ * TTS gateways) is added through the "Custom provider" flow instead.
  */
 
 import type { ModelMapping } from './protocol.ts'
@@ -31,7 +31,7 @@ export const AUDIO_PRESETS: AudioPresetProvider[] = [
     name: 'MiniMax',
     apiUrl: 'https://api.minimaxi.com',
     site: 'https://www.minimaxi.com',
-    hint: 'MiniMax 官方音频：音色设计 / TTS / 音乐生成；建议点击「获取可用模型」拉取账号音色与模型',
+    hint: 'Official MiniMax audio: voice design / TTS / music generation; click "Fetch available models" to pull the account voices and models',
     models: [
       // TTS models
       { alias: 'speech-2.8-hd', id: 'speech-2.8-hd', category: 'tts' },
@@ -53,7 +53,7 @@ export const AUDIO_PRESETS: AudioPresetProvider[] = [
     name: 'ElevenLabs',
     apiUrl: 'https://api.elevenlabs.io/v1',
     site: 'https://elevenlabsai.cn',
-    hint: 'ElevenLabs 语音合成（TTS）与音乐生成（POST /v1/music，music_v2）；可点「获取可用模型」拉取音色与模型',
+    hint: 'ElevenLabs text-to-speech (TTS) and music generation (POST /v1/music, music_v2); click "Fetch available models" to pull voices and models',
     models: [
       { alias: 'Rachel', id: '21m00Tcm4TlvDq8ikWAM', category: 'tts' },
       { alias: 'Adam', id: 'pNInz6obpgDQGcFmaJgB', category: 'tts' },
@@ -62,19 +62,19 @@ export const AUDIO_PRESETS: AudioPresetProvider[] = [
       { alias: 'eleven_multilingual_v2', id: 'eleven_multilingual_v2', category: 'tts' },
       { alias: 'eleven_turbo_v2_5', id: 'eleven_turbo_v2_5', category: 'tts' },
       { alias: 'eleven_flash_v2_5', id: 'eleven_flash_v2_5', category: 'tts' },
-      // ElevenLabs Music（POST /v1/music）
+      // ElevenLabs Music (POST /v1/music)
       { alias: 'music_v2', id: 'music_v2', category: 'music' },
       { alias: 'music_v1', id: 'music_v1', category: 'music' },
-      // ElevenLabs Sound Effects（POST /v1/sound-generation）
+      // ElevenLabs Sound Effects (POST /v1/sound-generation)
       { alias: 'eleven_text_to_sound_v2', id: 'eleven_text_to_sound_v2', category: 'sfx' },
     ],
   },
   {
     id: 'stability-audio',
-    name: 'Stability AI（stable-audio）',
+    name: 'Stability AI (stable-audio)',
     apiUrl: 'https://api.stability.ai/v2beta/audio',
     site: 'https://stability.ai/stable-audio',
-    hint: 'Stability AI 文本到音频（TTS 描述 / 音乐 / 音效，stable-audio 系列；stable-audio-3 为异步任务）',
+    hint: 'Stability AI text-to-audio (TTS descriptions / music / SFX, stable-audio family; stable-audio-3 runs as an async task)',
     models: [
       { alias: 'stable-audio-3', id: 'stable-audio-3', category: 'music' },
       { alias: 'stable-audio-2.5', id: 'stable-audio-2.5', category: 'music' },

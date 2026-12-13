@@ -35,7 +35,7 @@ function textOf(block: unknown): string {
 
 function parseResult(block: unknown): { status: string; message: string; audio: AudioFileRef[]; error?: string } {
   const text = textOf(block)
-  if (text === '') return { status: 'running', message: '正在生成音频…', audio: [] }
+  if (text === '') return { status: 'running', message: 'Generating audio…', audio: [] }
   try {
     const parsed = JSON.parse(text) as { status?: string; message?: string; audio?: AudioFileRef[]; error?: string }
     return {
@@ -52,10 +52,10 @@ function parseResult(block: unknown): { status: string; message: string; audio: 
 }
 
 function statusLabel(status: string): string {
-  if (status === 'running' || status === 'queued') return '生成中'
-  if (status === 'failed') return '生成失败'
-  if (status === 'cancelled') return '已取消'
-  return '音频结果'
+  if (status === 'running' || status === 'queued') return 'Generating'
+  if (status === 'failed') return 'Generation failed'
+  if (status === 'cancelled') return 'Cancelled'
+  return 'Audio result'
 }
 
 function mimeExt(mime: string): string {
@@ -71,7 +71,7 @@ export function registerAudioToolviews(ctx: ClientContext): void {
     const result = useMemo(() => parseResult(props.block), [props.block])
     const [active, setActive] = useState<string | null>(null)
     useEffect(() => { setActive(null) }, [props.callId])
-    const title = props.toolName === 'generate_audio' ? '生成音频' : props.toolName
+    const title = props.toolName === 'generate_audio' ? 'Generate audio' : props.toolName
     return (
       <section className={css.root} data-state={result.status} data-tool={props.toolName}>
         <header className={css.header}>
@@ -93,13 +93,13 @@ export function registerAudioToolviews(ctx: ClientContext): void {
                   onPlay={() => setActive(audio.url)}
                 />
                 <a className={css.download} href={audio.url} download={`generated-${index + 1}.${mimeExt(audio.mime)}`}>
-                  下载
+                  Download
                 </a>
               </div>
             ))}
           </div>
         )}
-        {result.audio.length === 0 && result.status !== 'running' && <p className={css.empty}>未返回可播放的音频。</p>}
+        {result.audio.length === 0 && result.status !== 'running' && <p className={css.empty}>No playable audio was returned.</p>}
       </section>
     )
   }

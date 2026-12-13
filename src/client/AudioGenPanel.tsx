@@ -1,5 +1,5 @@
 /**
- * The AI 音频 panel shell: header with 生成 / 资源库 tabs, toast host, and
+ * The AI Audio panel shell: header with Studio / Library tabs, toast host, and
  * cross-tab hooks (library refresh after saves, «use this voice» reuse).
  */
 
@@ -38,7 +38,7 @@ export function AudioGenPanel(props: { api: AudiogenApi; scope: AudiogenScope })
     <div className={css.panel}>
       <header className={css.header}>
         <h2 className={css.title}>{tt('panel.title')}</h2>
-        <div className={css.tabs} role="tablist" aria-label="AI 音频">
+        <div className={css.tabs} role="tablist" aria-label="AI Audio">
           <button
             type="button"
             role="tab"
@@ -67,7 +67,7 @@ export function AudioGenPanel(props: { api: AudiogenApi; scope: AudiogenScope })
             data-active={tab === 'voices' ? 'true' : 'false'}
             onClick={() => setTab('voices')}
           >
-            <MicIcon /> 音色管理
+            <MicIcon /> Voice management
           </button>
         </div>
       </header>

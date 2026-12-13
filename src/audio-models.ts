@@ -97,7 +97,7 @@ async function discoverMiniMax(channel: AudioChannel): Promise<{ models: Discove
         alias: voice.voice_name?.trim() || id,
         id,
         category: 'tts',
-        ...(voice.description !== undefined && voice.description.length > 0 ? { description: voice.description.join('；') } : {}),
+        ...(voice.description !== undefined && voice.description.length > 0 ? { description: voice.description.join('; ') } : {}),
       })
     }
     for (const voice of payload.voice_cloning ?? []) {
@@ -107,7 +107,7 @@ async function discoverMiniMax(channel: AudioChannel): Promise<{ models: Discove
         alias: id,
         id,
         category: 'tts',
-        ...(voice.description !== undefined && voice.description.length > 0 ? { description: voice.description.join('；') } : {}),
+        ...(voice.description !== undefined && voice.description.length > 0 ? { description: voice.description.join('; ') } : {}),
       })
     }
     for (const voice of payload.voice_generation ?? []) {
@@ -117,14 +117,14 @@ async function discoverMiniMax(channel: AudioChannel): Promise<{ models: Discove
         alias: id,
         id,
         category: 'tts',
-        ...(voice.description !== undefined && voice.description.length > 0 ? { description: voice.description.join('；') } : {}),
+        ...(voice.description !== undefined && voice.description.length > 0 ? { description: voice.description.join('; ') } : {}),
       })
     }
     // MiniMax music models are not returned by get_voice; append the static catalog.
     const music = (audioPresetById('minimax')?.models ?? []).filter(model => model.category === 'music')
     for (const model of music) models.push({ ...model, category: 'music' as const })
     const deduped = dedupe(models)
-    return { models: deduped, source: 'MiniMax get_voice + music 目录' }
+    return { models: deduped, source: 'MiniMax get_voice + music catalog' }
   } catch (error) {
     // Gateways may not route /v1/get_voice (or lack voice-management access).
     // Fall back to the built-in catalog so generation still works.
@@ -132,7 +132,7 @@ async function discoverMiniMax(channel: AudioChannel): Promise<{ models: Discove
     const message = error instanceof Error ? error.message : String(error)
     return {
       models: dedupe(fallback),
-      source: `内置 MiniMax 目录（音色发现失败：${message.slice(0, 160)}）`,
+      source: `Built-in MiniMax catalog (voice discovery failed: ${message.slice(0, 160)})`,
     }
   }
 }
@@ -166,7 +166,7 @@ async function discoverElevenLabs(channel: AudioChannel): Promise<{ models: Disc
       })
     }
   } catch (error) {
-    failures.push(`模型列表：${error instanceof Error ? error.message : String(error)}`)
+    failures.push(`Model list: ${error instanceof Error ? error.message : String(error)}`)
   }
 
   // 2. The account's voices from /v1/voices, grouped as tts entries.
@@ -185,14 +185,14 @@ async function discoverElevenLabs(channel: AudioChannel): Promise<{ models: Disc
       })
     }
   } catch (error) {
-    failures.push(`音色列表：${error instanceof Error ? error.message : String(error)}`)
+    failures.push(`Voice list: ${error instanceof Error ? error.message : String(error)}`)
   }
 
   if (models.length === 0) {
     // Neither endpoint answered — fall back to the built-in catalog.
     const fallback = (audioPresetById('elevenlabs')?.models ?? []).map(model => ({ ...model }))
-    const detail = failures.length === 0 ? '' : `（发现失败：${failures.join('；').slice(0, 160)}）`
-    return { models: dedupe(fallback), source: `内置 ElevenLabs 目录${detail}` }
+    const detail = failures.length === 0 ? '' : ` (discovery failed: ${failures.join('; ').slice(0, 160)})`
+    return { models: dedupe(fallback), source: `Built-in ElevenLabs catalog${detail}` }
   }
   return { models: dedupe(models), source: 'ElevenLabs /models + /voices' }
 }
@@ -202,7 +202,7 @@ async function discoverElevenLabs(channel: AudioChannel): Promise<{ models: Disc
 async function discoverStability(channel: AudioChannel): Promise<{ models: DiscoveredAudioModel[]; source: string }> {
   // Stability has no public audio model listing; serve the built-in catalog.
   const fallback = (audioPresetById('stability-audio')?.models ?? []).map(model => ({ ...model }))
-  return { models: dedupe(fallback), source: 'Stability stable-audio 内置目录' }
+  return { models: dedupe(fallback), source: 'Built-in Stability stable-audio catalog' }
 }
 
 // ------------------------------------------------------ OpenAI-compatible
@@ -222,7 +222,7 @@ async function discoverOpenAICompatible(channel: AudioChannel): Promise<{ models
     if (category === undefined) continue
     models.push({ alias: id, id, category })
   }
-  return { models: dedupe(models), source: 'OpenAI-compatible /models（仅音频相关）' }
+  return { models: dedupe(models), source: 'OpenAI-compatible /models (audio-related only)' }
 }
 
 function dedupe(models: DiscoveredAudioModel[]): DiscoveredAudioModel[] {

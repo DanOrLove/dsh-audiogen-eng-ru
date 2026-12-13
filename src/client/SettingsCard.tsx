@@ -5,11 +5,11 @@
  * of audio channels (each with API URL, per-channel secret, and model/voice
  * catalog), plus master switches.
  *
- * Channel management follows the DSH "模型" settings pattern: provider rows
- * with a status dot and 编辑/删除 actions, and two equal-width add actions
- * (「添加提供方」 / 「添加自定义提供方」) below. Both add and edit open the
- * same inline editor card — provider select, API key, 自定义设置 (API 地址)
- * and a 模型目录 with 「获取可用模型」 discovery and per-row model editing.
+ * Channel management follows the DSH "Models" settings pattern: provider rows
+ * with a status dot and edit/delete actions, and two equal-width add actions
+ * ("Add provider" / "Add custom provider") below. Both add and edit open the
+ * same inline editor card — provider select, API key, custom settings (API URL)
+ * and a model catalog with "Fetch available models" discovery and per-row model editing.
  */
 
 import { useEffect, useMemo, useState } from 'react'
@@ -167,7 +167,7 @@ interface ChannelEditorProps {
   channel?: ChannelDraft
   /** Whether the edited channel currently holds a stored secret. */
   keyHeld: boolean
-  /** Presets available for the 提供方 select (add-provider mode). */
+  /** Presets available for the provider select (add-provider mode). */
   presets: PresetProviderView[]
   /** Whether the edited channel is the default channel. */
   initiallyDefault: boolean
@@ -304,7 +304,7 @@ function ChannelEditor(props: ChannelEditorProps): React.JSX.Element {
             {presets.map(preset => <option key={preset.id} value={preset.id}>{preset.name}</option>)}
           </select>
           {invited?.site !== undefined ? (
-            <p className={css.sectionHint}>{t('channel.site')}：<a className={css.link} href={invited.site} target="_blank" rel="noreferrer">{invited.site}</a></p>
+            <p className={css.sectionHint}>{t('channel.site')}: <a className={css.link} href={invited.site} target="_blank" rel="noreferrer">{invited.site}</a></p>
           ) : null}
         </div>
       ) : null}
@@ -409,7 +409,7 @@ function ChannelEditor(props: ChannelEditorProps): React.JSX.Element {
 }
 
 // ---------------------------------------------------------------------------
-// Model catalog (目录) inside the channel editor
+// Model catalog inside the channel editor
 // ---------------------------------------------------------------------------
 
 interface ModelCatalogProps {
@@ -543,7 +543,7 @@ function ModelCatalog(props: ModelCatalogProps): React.JSX.Element {
                     disabled={models.some(model => model.id.trim() === candidate.id)}
                     onChange={() => props.onTogglePicked(candidate.id)}
                   />
-                  <span className={css.candidateId}>{candidate.alias === candidate.id ? candidate.id : `${candidate.alias}（${candidate.id}）`}</span>
+                  <span className={css.candidateId}>{candidate.alias === candidate.id ? candidate.id : `${candidate.alias} (${candidate.id})`}</span>
                   {candidate.category !== undefined ? <span className={css.modelBadge}>{t(`channel.category.${candidate.category}`)}</span> : null}
                 </label>
               </li>
@@ -597,7 +597,7 @@ export function AudioGenSettingsCard(props: AudioGenSettingsCardProps) {
     }
   }, [editor, presets.length, presetError, presetLoading])
 
-  // 展开卡片时加载「设置 → 模型」的 LLM 提供方/模型列表（提示词增强模型下拉）。
+  // Load the Settings → Models LLM provider/model list when the card expands (prompt-enhance model dropdown).
   useEffect(() => {
     if (!open || llmModels !== null || llmModelsError !== null) return
     void fetch(LLM_MODELS_API, { method: 'POST' })
@@ -753,7 +753,7 @@ export function AudioGenSettingsCard(props: AudioGenSettingsCardProps) {
                 <option value="">{t('settings.enhanceModelDefault')}</option>
                 {llmModels !== null ? llmModels.map(option => (
                   <option key={`${option.provider}|${option.id}`} value={`${option.provider}|${option.id}`}>
-                    {`${option.providerName} — ${option.name}${option.name !== option.id ? `（${option.id}）` : ''}`}
+                    {`${option.providerName} — ${option.name}${option.name !== option.id ? ` (${option.id})` : ''}`}
                   </option>
                 )) : null}
                 {llmModels !== null && state.enhanceModel.text !== ''
@@ -762,7 +762,7 @@ export function AudioGenSettingsCard(props: AudioGenSettingsCardProps) {
                   ) : null}
               </select>
               <span className={css.sectionHint}>{t('settings.enhanceModelHint')}</span>
-              {llmModelsError !== null ? <span className={css.failed}>{t('settings.enhanceModelFailed')}：{llmModelsError}</span> : null}
+              {llmModelsError !== null ? <span className={css.failed}>{t('settings.enhanceModelFailed')}: {llmModelsError}</span> : null}
             </label>
           </div>
 
@@ -806,7 +806,7 @@ export function AudioGenSettingsCard(props: AudioGenSettingsCardProps) {
             </label>
           </div>
           <div className={css.footer}>
-            {state.failed ? <p className={css.failed}>保存失败</p> : null}
+            {state.failed ? <p className={css.failed}>Save failed</p> : null}
             <button type="button" className={css.discard} disabled={!state.dirty || state.saving} onClick={() => props.discard()}>{t('settings.discard')}</button>
             <button type="button" className={css.save} disabled={blocked} onClick={() => { void props.save(); void props.channels.commit() }}>
               {state.saving ? t('settings.saving') : t('settings.save')}

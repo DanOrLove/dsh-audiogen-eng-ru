@@ -1,12 +1,12 @@
 /**
- * 厂商感知的字段规格表：按（渠道 preset × 模式）声明面板该显示哪些参数，
- * 以及每个参数适用于哪些渠道。引擎不变——引擎本来就按渠道消费字段；
- * 这里只负责「该显示什么、标签/枚举/校验按渠道」。
+ * Vendor-aware field spec table: declares which parameters the panel shows per (channel preset × mode),
+ * and which channels each parameter applies to. The engine is unchanged — it already consumes fields per channel;
+ * this module only decides what is shown and each field's label/enum/validation per channel.
  */
 
 import type { AudioMode } from '../protocol.ts'
 
-/** 与面板表单 state 对应的一组字段键。 */
+/** The set of field keys matching the panel form state. */
 export type FieldKey =
   | 'duration'
   | 'format'
@@ -37,11 +37,11 @@ export interface FieldSpec {
   min?: number
   max?: number
   step?: number
-  /** 官方字段名/说明（tooltip）。 */
+  /** Official field name/description (tooltip). */
   hint?: string
-  /** 放在折叠「高级参数」里。 */
+  /** Rendered inside the collapsible "Advanced parameters". */
   advanced?: boolean
-  /** 适用的渠道 preset；undefined 表示通用。 */
+  /** Applicable channel presets; undefined = universal. */
   presets?: string[]
 }
 
@@ -49,7 +49,7 @@ const PRESET_MINIMAX = 'minimax'
 const PRESET_ELEVENLABS = 'elevenlabs'
 const PRESET_STABILITY = 'stability-audio'
 
-/** 各 preset 支持的音乐输出格式（交集用于全局字段）。 */
+/** Music output formats supported per preset (the intersection is used for global fields). */
 const MUSIC_FORMATS: Record<string, string[]> = {
   [PRESET_MINIMAX]: ['mp3', 'wav', 'pcm'],
   [PRESET_ELEVENLABS]: ['mp3', 'wav'],
@@ -70,7 +70,7 @@ export function presetSupports(preset: string, key: FieldKey, mode: AudioMode): 
       return p === PRESET_MINIMAX || p === PRESET_ELEVENLABS
     case 'sampleRate':
     case 'bitrate':
-      // MiniMax：采样率/码率独立字段（audio_setting）；ElevenLabs 仅音效：与格式组合为 output_format。
+      // MiniMax: separate sample-rate/bitrate fields (audio_setting); ElevenLabs SFX only: combined with format into output_format.
       return p === PRESET_MINIMAX || (mode === 'sfx' && p === PRESET_ELEVENLABS)
     case 'audioChannel':
       return p === PRESET_MINIMAX
@@ -93,43 +93,43 @@ export function presetSupports(preset: string, key: FieldKey, mode: AudioMode): 
 }
 
 const SPECS: Record<FieldKey, Omit<FieldSpec, 'key' | 'presets'>> = {
-  duration: { label: '时长（秒）', type: 'number', min: 1, max: 200, placeholder: '30', hint: 'duration；MiniMax 音乐 ≤190、ElevenLabs 音乐 3-600（转 ms）、Stability 按模型 190/380' },
-  format: { label: '输出格式', type: 'select', options: ['mp3', 'wav', 'pcm', 'flac', 'ogg'], hint: 'format / output_format / response_format' },
-  lyrics: { label: '歌词（纯音乐模式可留空；多段用空行分隔）', type: 'text', placeholder: '第一段歌词…\n\n第二段歌词…', hint: 'MiniMax lyrics / ElevenLabs lyrics_text' },
-  instrumental: { label: '纯音乐（无歌词/人声）', type: 'checkbox', hint: 'MiniMax is_instrumental / ElevenLabs force_instrumental' },
-  sampleRate: { label: '采样率', type: 'select', options: ['16000', '24000', '32000', '44100'], placeholder: '默认（44100）', hint: 'audio_setting.sample_rate：16000-44100' },
-  bitrate: { label: '码率 bps', type: 'select', options: ['32000', '64000', '128000', '256000'], placeholder: '默认（256000）', hint: 'audio_setting.bitrate：32000-256000' },
-  audioChannel: { label: '声道', type: 'select', options: ['1', '2'], placeholder: '默认(1)', hint: 'audio_setting.channel（TTS）' },
-  voice: { label: '音色', type: 'text', placeholder: '自定义音色', hint: 'voice_id（MiniMax 必填）/ voice（ElevenLabs）' },
-  speed: { label: '语速', type: 'number', min: 0.5, max: 2, step: 0.1, placeholder: '1.0', hint: 'speed（MiniMax 0.5-2）' },
-  emotion: { label: '情绪 emotion', type: 'text', placeholder: 'happy / sad / angry / nervous…', hint: 'voice_setting.emotion', advanced: true },
-  vol: { label: '音量 vol (0-10)', type: 'number', min: 0, max: 10, step: 0.5, placeholder: '1', hint: 'voice_setting.vol', advanced: true },
-  pitch: { label: '音调 pitch (-12~12)', type: 'number', min: -12, max: 12, placeholder: '0', hint: 'voice_setting.pitch', advanced: true },
-  toneText: { label: '发音词典（每行一条："文字/读音"）', type: 'text', placeholder: '处理/(chu3)(li3)\n危险/dangerous', hint: 'pronunciation_dict.tone', advanced: true },
-  subtitle: { label: '生成字幕 subtitle_enable', type: 'checkbox', hint: 'subtitle_enable', advanced: true },
-  loop: { label: '循环音效 loop（无缝循环）', type: 'checkbox', hint: 'ElevenLabs loop（仅 eleven_text_to_sound_v2）' },
-  promptInfluence: { label: '提示词影响度 (0-1)', type: 'number', min: 0, max: 1, step: 0.1, placeholder: '0.3', hint: 'prompt_influence：越高越贴提示词' },
-  seed: { label: 'seed', type: 'number', min: 0, max: 4294967294, placeholder: '默认（随机）', hint: 'Stable Audio seed（同参数可复现）' },
-  steps: { label: 'steps', type: 'number', min: 4, max: 100, placeholder: '默认', hint: 'Stable Audio 采样步数（2: 30-100；2.5/3: 4-8）' },
-  cfgScale: { label: 'cfg_scale', type: 'number', min: 1, max: 25, placeholder: '默认', hint: 'Stable Audio 提示词遵循度（2 默认 7，2.5/3 默认 1）' },
+  duration: { label: 'Duration (s)', type: 'number', min: 1, max: 200, placeholder: '30', hint: 'duration; MiniMax music ≤190, ElevenLabs music 3-600 (converted to ms), Stability 190/380 depending on the model' },
+  format: { label: 'Output format', type: 'select', options: ['mp3', 'wav', 'pcm', 'flac', 'ogg'], hint: 'format / output_format / response_format' },
+  lyrics: { label: 'Lyrics (empty in instrumental mode; separate stanzas with blank lines)', type: 'text', placeholder: 'First stanza…\n\nSecond stanza…', hint: 'MiniMax lyrics / ElevenLabs lyrics_text' },
+  instrumental: { label: 'Instrumental (no lyrics/vocals)', type: 'checkbox', hint: 'MiniMax is_instrumental / ElevenLabs force_instrumental' },
+  sampleRate: { label: 'Sample rate', type: 'select', options: ['16000', '24000', '32000', '44100'], placeholder: 'Default (44100)', hint: 'audio_setting.sample_rate: 16000-44100' },
+  bitrate: { label: 'Bitrate bps', type: 'select', options: ['32000', '64000', '128000', '256000'], placeholder: 'Default (256000)', hint: 'audio_setting.bitrate: 32000-256000' },
+  audioChannel: { label: 'Channels', type: 'select', options: ['1', '2'], placeholder: 'Default (1)', hint: 'audio_setting.channel (TTS)' },
+  voice: { label: 'Voice', type: 'text', placeholder: 'Custom voice', hint: 'voice_id (required for MiniMax) / voice (ElevenLabs)' },
+  speed: { label: 'Speed', type: 'number', min: 0.5, max: 2, step: 0.1, placeholder: '1.0', hint: 'speed (MiniMax 0.5-2)' },
+  emotion: { label: 'Emotion', type: 'text', placeholder: 'happy / sad / angry / nervous…', hint: 'voice_setting.emotion', advanced: true },
+  vol: { label: 'Volume (0-10)', type: 'number', min: 0, max: 10, step: 0.5, placeholder: '1', hint: 'voice_setting.vol', advanced: true },
+  pitch: { label: 'Pitch (-12~12)', type: 'number', min: -12, max: 12, placeholder: '0', hint: 'voice_setting.pitch', advanced: true },
+  toneText: { label: 'Pronunciation dictionary (one per line: "word/pronunciation")', type: 'text', placeholder: 'word/(chu3)(li3)\nstory/dangerous', hint: 'pronunciation_dict.tone', advanced: true },
+  subtitle: { label: 'Generate subtitles (subtitle_enable)', type: 'checkbox', hint: 'subtitle_enable', advanced: true },
+  loop: { label: 'Loop sound effect (seamless loop)', type: 'checkbox', hint: 'ElevenLabs loop (eleven_text_to_sound_v2 only)' },
+  promptInfluence: { label: 'Prompt influence (0-1)', type: 'number', min: 0, max: 1, step: 0.1, placeholder: '0.3', hint: 'prompt_influence: higher follows the prompt more closely' },
+  seed: { label: 'seed', type: 'number', min: 0, max: 4294967294, placeholder: 'Default (random)', hint: 'Stable Audio seed (same params reproduce the audio)' },
+  steps: { label: 'steps', type: 'number', min: 4, max: 100, placeholder: 'Default', hint: 'Stable Audio sampling steps (2: 30-100; 2.5/3: 4-8)' },
+  cfgScale: { label: 'cfg_scale', type: 'number', min: 1, max: 25, placeholder: 'Default', hint: 'Stable Audio prompt adherence (2 default 7, 2.5/3 default 1)' },
 }
 
 function specOf(key: FieldKey, presets?: string[]): FieldSpec {
   return { key, ...SPECS[key], ...(presets === undefined ? {} : { presets }) }
 }
 
-/** 各 preset 支持的音效输出编码（ElevenLabs 为 output_format 的 codec；Stability 为 mp3/wav）。 */
+/** Sound-effect output codecs per preset (ElevenLabs = output_format codec; Stability = mp3/wav). */
 const SFX_FORMATS: Record<string, string[]> = {
   [PRESET_ELEVENLABS]: ['mp3', 'pcm', 'ulaw', 'alaw', 'opus'],
   [PRESET_STABILITY]: ['mp3', 'wav'],
 }
 
-/** ElevenLabs 音效 output_format 的采样率（Hz）与码率（kbps）枚举。 */
+/** ElevenLabs SFX output_format sample rates (Hz) and bitrates (kbps) enums. */
 const ELEVENLABS_SFX_SAMPLE_RATES: string[] = ['8000', '16000', '22050', '24000', '32000', '44100', '48000']
 const ELEVENLABS_SFX_BITRATES: string[] = ['32', '48', '64', '96', '128', '192']
 
-/** 按（字段 × 渠道 preset × 模式）给出该字段的选项；未知组合返回 undefined（调用方回退全局选项）。
- *  全局字段与「每模型覆盖」矩阵共用同一份枚举，避免两处选项不一致。 */
+/** Options for a field by (field × channel preset × mode); unknown combinations return undefined (callers fall back to the global options).
+ *  Global fields and the per-model override matrix share the same enums so the two never diverge. */
 export function fieldOptionsFor(key: FieldKey, preset: string, mode?: AudioMode): string[] | undefined {
   const p = preset.toLowerCase()
   if (key === 'format') {
@@ -146,7 +146,7 @@ export function fieldOptionsFor(key: FieldKey, preset: string, mode?: AudioMode)
   return undefined
 }
 
-/** 当前模式 + 所选模型集合（渠道集合）对应的「全局字段」清单。 */
+/** The "global field" list for the current mode + selected model set (channel set). */
 export function globalFieldSpecs(mode: AudioMode | 'voice_recommend', presets: string[]): FieldSpec[] {
   if (mode === 'voice_recommend') return []
   const list: FieldSpec[] = []
@@ -158,7 +158,7 @@ export function globalFieldSpecs(mode: AudioMode | 'voice_recommend', presets: s
     for (const key of advanced) list.push(specOf(key))
   } else if (mode === 'music') {
     list.push(specOf('duration'))
-    // 格式选项取所有选中渠道支持的交集（无交集则回退 mp3/wav）
+    // Format options are the intersection of what the selected channels support (fall back to mp3/wav when empty)
     const supported: string[][] = presets.length === 0 ? [['mp3', 'wav', 'pcm']] : presets.map(preset => MUSIC_FORMATS[preset.toLowerCase()] ?? ['mp3', 'wav'])
     const intersect: string[] = supported.reduce<string[]>((acc, cur) => acc.filter(item => cur.includes(item)), supported[0] ?? ['mp3', 'wav'])
     list.push({ ...specOf('format'), options: intersect.length > 0 ? intersect : ['mp3', 'wav'] })
@@ -168,28 +168,28 @@ export function globalFieldSpecs(mode: AudioMode | 'voice_recommend', presets: s
     if (all('bitrate', MUSIC_KEYS) && presets.length > 0) list.push(specOf('bitrate'))
   } else if (mode === 'sfx') {
     list.push(specOf('duration'))
-    // 格式选项取所有选中渠道支持的交集（无交集则回退 mp3）
+    // Format options are the intersection of what the selected channels support (fall back to mp3 when empty)
     const supported: string[][] = presets.length === 0 ? [['mp3', 'wav', 'pcm']] : presets.map(preset => SFX_FORMATS[preset.toLowerCase()] ?? ['mp3', 'wav'])
     const intersect: string[] = supported.reduce<string[]>((acc, cur) => acc.filter(item => cur.includes(item)), supported[0] ?? ['mp3'])
     list.push({ ...specOf('format'), options: intersect.length > 0 ? intersect : ['mp3'] })
     if (all('loop', SFX_KEYS) && presets.length > 0) list.push(specOf('loop'))
     if (all('promptInfluence', SFX_KEYS) && presets.length > 0) list.push(specOf('promptInfluence'))
-    // ElevenLabs 音效：采样率/码率与格式组合为 output_format（codec_sample_rate_bitrate），由引擎统一组合。
+    // ElevenLabs SFX: sample rate/bitrate are combined with format into output_format (codec_sample_rate_bitrate); the engine does the combining.
     if (all('sampleRate', SFX_KEYS) && presets.length > 0) {
       list.push({
         ...specOf('sampleRate'),
         options: presets.flatMap(preset => fieldOptionsFor('sampleRate', preset, mode) ?? []),
-        placeholder: '默认（44100）',
-        hint: 'ElevenLabs 音效采样率（Hz）：与格式/码率组合为 output_format（如 mp3_22050_32）；pcm/ulaw/alaw 不带码率',
+        placeholder: 'Default (44100)',
+        hint: 'ElevenLabs SFX sample rate (Hz): combined with format/bitrate into output_format (e.g. mp3_22050_32); pcm/ulaw/alaw carry no bitrate',
       })
     }
     if (all('bitrate', SFX_KEYS) && presets.length > 0) {
       list.push({
         ...specOf('bitrate'),
-        label: '码率（kbps）',
+        label: 'Bitrate (kbps)',
         options: presets.flatMap(preset => fieldOptionsFor('bitrate', preset, mode) ?? []),
-        placeholder: '默认（128）',
-        hint: 'ElevenLabs 音效码率（kbps，注意非 bps）：与格式/采样率组合为 output_format；192 需 Creator 及以上订阅',
+        placeholder: 'Default (128)',
+        hint: 'ElevenLabs SFX bitrate (kbps, not bps): combined with format/sample rate into output_format; 192 needs a Creator plan or above',
       })
     }
     if (all('seed', SFX_KEYS) && presets.length > 0) list.push(specOf('seed'), specOf('steps'), specOf('cfgScale'))
@@ -197,7 +197,7 @@ export function globalFieldSpecs(mode: AudioMode | 'voice_recommend', presets: s
   return list
 }
 
-/** 「每模型参数覆盖」矩阵的字段全集（含适用渠道标注）。 */
+/** Full field set of the "per-model parameter override" matrix (including applicable-channel tags). */
 export function overrideRowSpecs(mode: AudioMode | 'voice_recommend'): Array<FieldSpec & { presets: string[] }> {
   if (mode === 'voice_recommend') return []
   const rows: Array<FieldSpec & { presets: string[] }> = []
@@ -208,7 +208,7 @@ export function overrideRowSpecs(mode: AudioMode | 'voice_recommend'): Array<Fie
     ['speed', [PRESET_MINIMAX, PRESET_ELEVENLABS]],
     ['lyrics', [PRESET_MINIMAX, PRESET_ELEVENLABS]],
     ['instrumental', [PRESET_MINIMAX, PRESET_ELEVENLABS]],
-    // 采样率/码率：MiniMax 独立字段（各模式）；ElevenLabs 仅音效与格式组合为 output_format。
+    // Sample rate/bitrate: separate MiniMax fields (all modes); for ElevenLabs SFX they combine with format into output_format.
     ['sampleRate', mode === 'sfx' ? [PRESET_ELEVENLABS] : [PRESET_MINIMAX]],
     ['bitrate', mode === 'sfx' ? [PRESET_ELEVENLABS] : [PRESET_MINIMAX]],
     ['audioChannel', [PRESET_MINIMAX]],
@@ -230,11 +230,11 @@ export function overrideRowSpecs(mode: AudioMode | 'voice_recommend'): Array<Fie
   return rows
 }
 
-/** 渠道 preset 的展示名。 */
+/** Display name of a channel preset. */
 export function presetLabel(preset: string): string {
   if (preset === PRESET_MINIMAX) return 'MiniMax'
   if (preset === PRESET_ELEVENLABS) return 'ElevenLabs'
   if (preset === PRESET_STABILITY) return 'Stability'
   if (preset === 'openai-tts') return 'OpenAI'
-  return '自定义'
+  return 'Custom'
 }
