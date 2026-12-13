@@ -158,6 +158,9 @@ export function globalFieldSpecs(mode: AudioMode | 'voice_recommend', presets: s
   const all = (key: FieldKey, keys: FieldKey[]): boolean => keys.includes(key) && presets.every(preset => presetSupports(preset, key, mode))
   if (mode === 'tts') {
     list.push(specOf('voice'), specOf('speed'))
+    // OpenRouter-style endpoints take extra style/emotion hints; only the
+    // presets that actually forward the field get the control.
+    if (all('instructions', TTS_KEYS)) list.push(specOf('instructions'))
     list.push({ ...specOf('format'), options: ['mp3', 'wav', 'flac', 'ogg', 'pcm'] })
     const advanced = (['emotion', 'vol', 'pitch', 'toneText', 'sampleRate', 'bitrate', 'audioChannel', 'subtitle'] as FieldKey[]).filter(key => all(key, TTS_KEYS) && presets.length > 0)
     for (const key of advanced) list.push(specOf(key))
