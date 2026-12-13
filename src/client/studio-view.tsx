@@ -262,6 +262,7 @@ export function StudioView(props: {
   const [previewText, setPreviewText] = useState('')
   const [model, setModel] = useState('')
   const [voice, setVoice] = useState('')
+  const [instructions, setInstructions] = useState('')
   const [speed, setSpeed] = useState('')
   const [duration, setDuration] = useState('')
   const [lyrics, setLyrics] = useState('')
@@ -511,6 +512,7 @@ export function StudioView(props: {
     ...(mode === 'voice_design' && designChannelId !== '' ? { channelId: designChannelId } : {}),
     ...(previewText.trim() !== '' ? { previewText: previewText.trim() } : {}),
     ...(voice.trim() !== '' ? { voice: voice.trim() } : {}),
+    ...(instructions.trim() !== '' ? { instructions: instructions.trim() } : {}),
     ...(speed.trim() !== '' ? { speed: Number(speed) } : {}),
     ...(duration.trim() !== '' ? { duration: Number(duration) } : {}),
     ...(lyrics.trim() !== '' ? { lyrics: lyrics.trim() } : {}),
@@ -724,6 +726,8 @@ export function StudioView(props: {
     if (volValue !== undefined) setVol(String(volValue))
     const pitchValue = num('pitch')
     if (pitchValue !== undefined) setPitch(String(pitchValue))
+    const instructionsValue = str('instructions')
+    if (instructionsValue !== undefined) setInstructions(instructionsValue)
     if (Array.isArray(params.pronunciationTone)) {
       setToneText(params.pronunciationTone.filter((item): item is string => typeof item === 'string').join('\n'))
     }
@@ -844,6 +848,13 @@ export function StudioView(props: {
           <label className={css.label} key={spec.key} title={spec.hint}>
             <span>{spec.label}</span>
             <input className={css.input} value={voice} onChange={event => setVoice(event.target.value)} placeholder={currentPreset === 'minimax' ? 'male-qn-qingse / female-shaonv' : 'alloy / custom voice'} />
+          </label>
+        )
+      case 'instructions':
+        return (
+          <label className={css.label} key={spec.key} title={spec.hint}>
+            <span>{spec.label}</span>
+            <input className={css.input} value={instructions} onChange={event => setInstructions(event.target.value)} placeholder={spec.placeholder} />
           </label>
         )
       case 'speed':
@@ -1043,6 +1054,7 @@ export function StudioView(props: {
                 mode: genMode,
                 prompt: prompt.trim(),
                 ...(voice.trim() !== '' ? { voice: voice.trim() } : {}),
+                ...(instructions.trim() !== '' ? { instructions: instructions.trim() } : {}),
                 ...(audio.voiceId === undefined ? {} : { voiceId: audio.voiceId }),
                 ...(contextModel !== '' ? { model: contextModel } : {}),
                 ...(channels.length > 0 ? { channel: channels.find(candidate => candidate.id === (mode === 'voice_design' ? designChannelId : modelOptions.defaultChannelId))?.name ?? channels[0]?.name ?? '' } : {}),

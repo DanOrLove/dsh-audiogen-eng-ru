@@ -230,6 +230,11 @@ async function openAITTS(channel: AudioChannel, request: GenerateAudioRequest, s
     voice,
     response_format: request.format ?? 'mp3',
     ...(request.speed !== undefined ? { speed: request.speed } : {}),
+    // OpenRouter (and compatible gateways) accept free-form style/emotion
+    // instructions; forwarded only when the caller supplies them.
+    ...(request.instructions !== undefined && request.instructions.trim() !== ''
+      ? { instructions: request.instructions.trim() }
+      : {}),
   }
   const response = await fetchWithTimeout(endpoint, {
     method: 'POST',

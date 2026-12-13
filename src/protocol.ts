@@ -263,6 +263,12 @@ export interface GenerateAudioRequest {
   prompt: string
   /** Optional voice alias for TTS. */
   voice?: string
+  /**
+   * Extra style/emotion instructions forwarded as the `instructions` field of
+   * OpenAI-compatible TTS endpoints (OpenRouter playground exposes the same
+   * field); ignored by vendors that do not accept it.
+   */
+  instructions?: string
   /** Optional preview text for voice-design APIs. */
   previewText?: string
   /** Optional speaking rate / speed multiplier. */

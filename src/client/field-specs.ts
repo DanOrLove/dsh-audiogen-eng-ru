@@ -16,6 +16,7 @@ export type FieldKey =
   | 'bitrate'
   | 'audioChannel'
   | 'voice'
+  | 'instructions'
   | 'speed'
   | 'emotion'
   | 'vol'
@@ -57,7 +58,7 @@ const MUSIC_FORMATS: Record<string, string[]> = {
 }
 
 const MUSIC_KEYS: FieldKey[] = ['duration', 'format', 'lyrics', 'instrumental', 'sampleRate', 'bitrate']
-const TTS_KEYS: FieldKey[] = ['voice', 'speed', 'format', 'emotion', 'vol', 'pitch', 'toneText', 'sampleRate', 'bitrate', 'audioChannel', 'subtitle']
+const TTS_KEYS: FieldKey[] = ['voice', 'instructions', 'speed', 'format', 'emotion', 'vol', 'pitch', 'toneText', 'sampleRate', 'bitrate', 'audioChannel', 'subtitle']
 const SFX_KEYS: FieldKey[] = ['duration', 'format', 'sampleRate', 'bitrate', 'loop', 'promptInfluence', 'seed', 'steps', 'cfgScale']
 
 export function presetSupports(preset: string, key: FieldKey, mode: AudioMode): boolean {
@@ -74,6 +75,9 @@ export function presetSupports(preset: string, key: FieldKey, mode: AudioMode): 
       return p === PRESET_MINIMAX || (mode === 'sfx' && p === PRESET_ELEVENLABS)
     case 'audioChannel':
       return p === PRESET_MINIMAX
+    case 'instructions':
+      // OpenRouter-style OpenAI-compatible endpoints only (custom and openai presets).
+      return p === 'custom' || p === 'openai' || p === ''
     case 'emotion':
     case 'vol':
     case 'pitch':
@@ -101,6 +105,7 @@ const SPECS: Record<FieldKey, Omit<FieldSpec, 'key' | 'presets'>> = {
   bitrate: { label: 'Bitrate bps', type: 'select', options: ['32000', '64000', '128000', '256000'], placeholder: 'Default (256000)', hint: 'audio_setting.bitrate: 32000-256000' },
   audioChannel: { label: 'Channels', type: 'select', options: ['1', '2'], placeholder: 'Default (1)', hint: 'audio_setting.channel (TTS)' },
   voice: { label: 'Voice', type: 'text', placeholder: 'Custom voice', hint: 'voice_id (required for MiniMax) / voice (ElevenLabs)' },
+  instructions: { label: 'Instructions (style / emotion)', type: 'text', placeholder: 'e.g. laugh, whisper, speak slowly', hint: 'instructions: extra style/emotion hints for OpenAI-compatible endpoints (OpenRouter supports it)' },
   speed: { label: 'Speed', type: 'number', min: 0.5, max: 2, step: 0.1, placeholder: '1.0', hint: 'speed (MiniMax 0.5-2)' },
   emotion: { label: 'Emotion', type: 'text', placeholder: 'happy / sad / angry / nervous…', hint: 'voice_setting.emotion', advanced: true },
   vol: { label: 'Volume (0-10)', type: 'number', min: 0, max: 10, step: 0.5, placeholder: '1', hint: 'voice_setting.vol', advanced: true },
