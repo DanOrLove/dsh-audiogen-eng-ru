@@ -1,7 +1,7 @@
 ---
 name: dsh-audiogen-music
-description: Music-generation skill of the DSH AI audio plugin (dsh-audiogen): call generate_audio(mode=music); covers MiniMax (music-3.0/2.6/cover, lyrics, is_instrumental, audio_setting sample rate 16000-44100 / bitrate 32000-256000 / format mp3-wav-pcm, duration), ElevenLabs (/v1/music, music_v2, duration 3-600s, lyrics_text, force_instrumental) and Stability (stable-audio 2/2.5/3, official v2beta or OpenAI-compatible /v1/audio/speech dual path, seed/steps/cfg_scale/duration).
-whenToUse: Use when the user asks to generate music, a soundtrack, BGM, instrumental music or a song, or triggers /audio:music; when MiniMax gets no lyrics and instrumental output was not requested, add a verse or set is_instrumental first.
+description: "Music-generation skill of the DSH AI audio plugin (dsh-audiogen): call generate_audio(mode=music); covers MiniMax (music-3.0/2.6/cover, lyrics, is_instrumental, audio_setting sample rate 16000-44100 / bitrate 32000-256000 / format mp3-wav-pcm, duration), ElevenLabs (/v1/music, music_v2, duration 3-600s, lyrics_text, force_instrumental) and Stability (stable-audio 2/2.5/3, official v2beta or OpenAI-compatible /v1/audio/speech dual path, seed/steps/cfg_scale/duration)."
+whenToUse: "Use when the user asks to generate music, a soundtrack, BGM, instrumental music or a song, or triggers /audio:music; when MiniMax gets no lyrics and instrumental output was not requested, add a verse or set is_instrumental first."
 ---
 # Music generation
 

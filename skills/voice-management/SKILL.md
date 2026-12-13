@@ -1,7 +1,7 @@
 ---
 name: dsh-audiogen-voice-management
-description: Browse/filter/delete vendor voice libraries (MiniMax, ElevenLabs) and recommend voices from a requirement description (prompt), then reuse the chosen voice for TTS. Use when the user mentions "voice management / voice list / which voices are available / delete a voice / filter voices / recommend a voice / pick a suitable voice / TTS with a given voice / list of voices". Unrelated to the local resource library — do not confuse the two.
-whenToUse: When you need to see which voices a channel (MiniMax / ElevenLabs) offers, filter voices by language/keyword, have the model recommend voices from a description (e.g. "clear, sweet young female voice"), delete a custom voice, or generate speech with a voice_id you already have.
+description: "Browse/filter/delete vendor voice libraries (MiniMax, ElevenLabs) and recommend voices from a requirement description (prompt), then reuse the chosen voice for TTS. Use when the user mentions \"voice management / voice list / which voices are available / delete a voice / filter voices / recommend a voice / pick a suitable voice / TTS with a given voice / list of voices\". Unrelated to the local resource library — do not confuse the two."
+whenToUse: "When you need to see which voices a channel (MiniMax / ElevenLabs) offers, filter voices by language/keyword, have the model recommend voices from a description (e.g. \"clear, sweet young female voice\"), delete a custom voice, or generate speech with a voice_id you already have."
 ---
 
 # Vendor voice management (dsh-audiogen)

@@ -1,7 +1,7 @@
 ---
 name: dsh-audiogen-voice-design
-description: Voice-design skill of the DSH AI audio plugin (dsh-audiogen): call generate_audio(mode=voice_design) and choose a vendor/channel — MiniMax (POST /v1/voice_design, prompt + preview_text) or ElevenLabs (POST /v1/text-to-voice/design, voice_description + preview text of 100-1000 characters, auto-generated when too short; returns previews[].audio_base_64 and generated_voice_id for later TTS reuse).
-whenToUse: Use when the user asks to design/create a new voice, preview a voice, or triggers /audio:design.
+description: "Voice-design skill of the DSH AI audio plugin (dsh-audiogen): call generate_audio(mode=voice_design) and choose a vendor/channel — MiniMax (POST /v1/voice_design, prompt + preview_text) or ElevenLabs (POST /v1/text-to-voice/design, voice_description + preview text of 100-1000 characters, auto-generated when too short; returns previews[].audio_base_64 and generated_voice_id for later TTS reuse)."
+whenToUse: "Use when the user asks to design/create a new voice, preview a voice, or triggers /audio:design."
 ---
 # Voice / sound-effect design
 

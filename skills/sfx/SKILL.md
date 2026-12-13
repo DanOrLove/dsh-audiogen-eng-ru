@@ -1,7 +1,7 @@
 ---
 name: dsh-audiogen-sfx
-description: Sound-effect skill of the DSH AI audio plugin (dsh-audiogen): call generate_audio(mode=sfx); covers ElevenLabs (/v1/sound-generation, eleven_text_to_sound_v2, loop seamless looping, prompt_influence 0-1, duration_seconds 0.5-30, output_format combined from format/sample_rate/bitrate) plus the equivalent fields and common error handling for MiniMax, Stability and other channels.
-whenToUse: Use when the user asks to generate a sound effect, a notification sound, ambience, a UI sound, or triggers /audio:sfx.
+description: "Sound-effect skill of the DSH AI audio plugin (dsh-audiogen): call generate_audio(mode=sfx); covers ElevenLabs (/v1/sound-generation, eleven_text_to_sound_v2, loop seamless looping, prompt_influence 0-1, duration_seconds 0.5-30, output_format combined from format/sample_rate/bitrate) plus the equivalent fields and common error handling for MiniMax, Stability and other channels."
+whenToUse: "Use when the user asks to generate a sound effect, a notification sound, ambience, a UI sound, or triggers /audio:sfx."
 ---
 # Sound-effect generation
 

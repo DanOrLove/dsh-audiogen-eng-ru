@@ -1,7 +1,7 @@
 ---
 name: dsh-audiogen-tts
-description: TTS text-to-speech skill of the DSH AI audio plugin (dsh-audiogen): confirm the channel/model/voice first, then call generate_audio(mode=tts); covers the full MiniMax official t2a_v2 field set (speed/volume/pitch/emotion/sample rate/bitrate/channels/pronunciation dictionary/subtitles/voice modification/dual-voice blending), the equivalent ElevenLabs and Stable Audio parameters, and handling of common errors (voice-required, gateway 404 Invalid URL, etc.).
-whenToUse: Use when the user asks for narration, dubbing, speech synthesis, TTS, or triggers /audio:tts; MiniMax requires a voice_id.
+description: "TTS text-to-speech skill of the DSH AI audio plugin (dsh-audiogen): confirm the channel/model/voice first, then call generate_audio(mode=tts); covers the full MiniMax official t2a_v2 field set (speed/volume/pitch/emotion/sample rate/bitrate/channels/pronunciation dictionary/subtitles/voice modification/dual-voice blending), the equivalent ElevenLabs and Stable Audio parameters, and handling of common errors (voice-required, gateway 404 Invalid URL, etc.)."
+whenToUse: "Use when the user asks for narration, dubbing, speech synthesis, TTS, or triggers /audio:tts; MiniMax requires a voice_id."
 ---
 # TTS text-to-speech
 
